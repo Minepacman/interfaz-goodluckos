@@ -84,14 +84,14 @@ void accionComun(App& a, Accion ac) {
 
 float pistasComunes(const App&, float xDer, float cy, Color c, Color fondo, bool volver) {
     float x = xDer;
-    x = dibPista(x, cy, "START", "Ajustes", c, fondo);
-    x = dibPista(x, cy, "Y", "Opciones", c, fondo);
-    x = dibPista(x, cy, "X", "Favorito", c, fondo);
-    if (volver) x = dibPista(x, cy, "B", "Volver", c, fondo);
-    return dibPista(x, cy, "A", "Abrir", c, fondo);
+    x = dibPista(x, cy, "START", TR("Ajustes"), c, fondo);
+    x = dibPista(x, cy, "Y", TR("Opciones"), c, fondo);
+    x = dibPista(x, cy, "X", TR("Favorito"), c, fondo);
+    if (volver) x = dibPista(x, cy, "B", TR("Volver"), c, fondo);
+    return dibPista(x, cy, "A", TR("Abrir"), c, fondo);
 }
 
 const char* vacioMsg(const App& a) {
-    return a.cat == cat::RECIENTES ? "Lo último que abras aparecerá aquí"
-         : a.cat == cat::FAVORITOS ? "Marca juegos con X para tenerlos aquí" : "No hay nada en esta categoría";
+    return a.cat == cat::RECIENTES ? TR("Lo último que abras aparecerá aquí")
+         : a.cat == cat::FAVORITOS ? TR("Marca juegos con X para tenerlos aquí") : TR("No hay nada en esta categoría");
 }

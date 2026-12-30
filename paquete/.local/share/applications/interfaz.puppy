@@ -1,8 +1,8 @@
 # Entrada para Puppy: permite volver a la Interfaz despues de haber elegido "Puppy (original)".
-# La propia Interfaz no la muestra (INTERFAZ_OCULTAR), porque ya trae "Cambiar interfaz".
+# La propia Interfaz no la muestra (INTERFAZ_OCULTAR), porque ya trae su selector.
 [ENTRY]
 CATEGORY=System
-NAME=Cambiar interfaz
-DESCRIPTION=Vuelve al menu de estilos y elige otro
+NAME=Interfaz
+DESCRIPTION=Change the menu style / Cambiar el estilo del menu
 COMMAND=sh /home/player/.local/share/interfaz/volver.sh
 INTERFAZ_OCULTAR=1

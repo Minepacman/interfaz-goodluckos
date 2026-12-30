@@ -1,6 +1,9 @@
 INTERFAZ PARA GOODLUCKOS
 ========================
-Un menu de juegos con siete estilos, que se elige al primer arranque:
+Un menu de juegos con siete estilos, que se elige al primer arranque.
+El menu esta en espanol, ingles, portugues, chino, japones y ruso; el idioma se
+elige al estrenarlo y se cambia en Ajustes > Idioma. Los nombres y descripciones
+de los juegos salen como esten en la tarjeta. Los estilos:
 
   - Estilo PlayStation: barra de categorias, lista vertical, fondo de ondas.
   - Estilo Switch: mosaicos grandes, botones redondos, tema claro u oscuro.
@@ -33,9 +36,9 @@ Lo que se copia:
   .local/launcher.sh                         arranca la Interfaz (o Puppy)
   .local/launcher.puppy.sh                   copia del launcher.sh original
   .local/share/interfaz/interfaz             el programa
-  .local/share/interfaz/volver.sh            lo usa "Cambiar interfaz" en Puppy
+  .local/share/interfaz/volver.sh            lo usa la entrada "Interfaz" de Puppy
   .local/share/interfaz/LICENSE              licencia (MIT)
-  .local/share/applications/interfaz.puppy   entrada "Cambiar interfaz" en Puppy
+  .local/share/applications/interfaz.puppy   entrada "Interfaz" en Puppy
 
 La Interfaz guarda sus datos en .config/interfaz/ (ajustes, recientes,
 favoritos y biblioteca.log). Borrar esa carpeta la deja como recien instalada.
@@ -110,7 +113,7 @@ VOLVER A PUPPY
 Cualquiera de estas formas sirve:
 
   a) En el selector (SELECT + X, o Ajustes > Interfaz) elige "Puppy (original)".
-     Para regresar: en Puppy, Sistema > "Cambiar interfaz".
+     Para regresar: en Puppy, Sistema > "Interfaz".
   b) Solo por una vez: manten pulsados L2 + R2 mientras aparece el menu.
   c) Desde un ordenador: crea un fichero vacio llamado usar_puppy.txt en la
      raiz de HOME. Mientras exista, arranca Puppy.

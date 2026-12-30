@@ -51,7 +51,7 @@ void dsDibujar(App& a, bool vp) {
             ty += 30;
         }
         for (auto& l : envolver(e->desc, 14, 336, 3)) { texto(l, 280, ty, 14, p.tenue, IZQ, 336); ty += 19; }
-        if (estado::esFavorito(e->clave())) { icono(I_ESTRELLA, 288, 208, 16, rgb(0xF0A52B)); texto("Favorito", 302, 199, 13, p.tenue); }
+        if (estado::esFavorito(e->clave())) { icono(I_ESTRELLA, 288, 208, 16, rgb(0xF0A52B)); texto(TR("Favorito"), 302, 199, 13, p.tenue); }
     } else {
         icono(c.icono, ANCHO / 2, 112, 56, conAlfa(p.tenue, .6f));
         texto(vacioMsg(a), ANCHO / 2, 156, 17, p.tenue, CENTRO);
@@ -92,12 +92,12 @@ void dsDibujar(App& a, bool vp) {
     // Pagina y recordatorio de L1 / R1.
     float px = 20;
     for (const char* b : {"L1", "R1"}) { float w = 0; dibTecla(px, 460, b, conAlfa(p.tenue, .85f), rgb(0xEEF2F6), &w); px += w + 6; }
-    texto("Pág. " + std::to_string(pag + 1) + " / " + std::to_string(paginas), px + 6, 460 - altoTexto(13) / 2.f, 13, p.tenue);
+    texto(rellena(TR("Pág. {} / {}"), {std::to_string(pag + 1), std::to_string(paginas)}), px + 6, 460 - altoTexto(13) / 2.f, 13, p.tenue);
     float xd = 620;
-    xd = dibPista(xd, 460, "Y", "Opciones", p.texto, p.pista);
-    xd = dibPista(xd, 460, "X", "Favorito", p.texto, p.pista);
-    xd = dibPista(xd, 460, "A", "Abrir", p.texto, p.pista);
-    dibPista(xd, 460, "START", "Ajustes", p.texto, p.pista);
+    xd = dibPista(xd, 460, "Y", TR("Opciones"), p.texto, p.pista);
+    xd = dibPista(xd, 460, "X", TR("Favorito"), p.texto, p.pista);
+    xd = dibPista(xd, 460, "A", TR("Abrir"), p.texto, p.pista);
+    dibPista(xd, 460, "START", TR("Ajustes"), p.texto, p.pista);
 }
 
 void dsEntrada(App& a, Accion ac) {

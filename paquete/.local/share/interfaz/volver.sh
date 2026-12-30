@@ -1,5 +1,5 @@
 #!/bin/sh
-# Lo abre Puppy desde Sistema > "Cambiar interfaz".
+# Lo abre Puppy desde Sistema > "Interfaz".
 # Olvida que se eligio Puppy; al terminar, appd reinicia el lanzador y la Interfaz
 # muestra otra vez el selector de estilos.
 CONF=/home/player/.config/interfaz/ajustes.ini

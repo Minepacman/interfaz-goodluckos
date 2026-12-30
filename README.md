@@ -4,18 +4,18 @@ A game launcher for [goodluckOS](https://github.com/CodeZombie/goodluckOS) (GA36
 
 *Español: las instrucciones completas están en [paquete/LEEME.txt](paquete/LEEME.txt).*
 
-> The menus are in **Spanish** only for now.
-
 | | |
 |---|---|
 | ![Steam-like style](capturas/steam.png) | ![DS-like style](capturas/ds.png) |
 | ![Switch-like style](capturas/sw.png) | ![Wii-like style](capturas/wii.png) |
 | ![PlayStation-like style](capturas/ps.png) | ![Xbox 360-like style](capturas/x360.png) |
 | ![Classic Xbox-like style](capturas/xbox.png) | ![Style picker](capturas/selector.png) |
+| ![Language picker](capturas/idiomas.png) | ![Settings in Japanese](capturas/ajustes-ja.png) |
 
 ## Features
 
 - Seven styles, switched at any time with **SELECT + X**. The eighth option is the original Puppy.
+- Menus in English, Spanish, Portuguese, Chinese (Simplified), Japanese and Russian. You pick one on the first start and can change it later in Settings. Game names and descriptions stay as they are on the card.
 - Shows the same games as Puppy: `.puppy` entries, ROM folders, ports, installed apps and the TF-2 card. Games are opened through `appctl`, exactly as Puppy does.
 - Favorites, recents, a single list with everything, and launch-on-boot.
 - Rereads the library by itself when files change. If the card can't be read, it keeps the last good list.
@@ -28,13 +28,17 @@ A game launcher for [goodluckOS](https://github.com/CodeZombie/goodluckOS) (GA36
 
 1. Turn the console off and put its card (TF-1) in a computer.
 2. Download the zip from [Releases](../../releases/latest) and extract it into the root of the HOME partition, including the hidden `.local` folder. The only existing file it replaces is `.local/launcher.sh`, and a copy of the original comes along as `.local/launcher.puppy.sh`.
-3. Put the card back and turn the console on. Pick a style.
+3. Put the card back and turn the console on. Pick a language and a style.
 
 **Going back to Puppy:** choose "Puppy (original)" in the style picker, hold L2 + R2 while the menu loads (one time only), or create an empty file called `usar_puppy.txt` in the root of HOME. To uninstall, copy `.local/launcher.puppy.sh` over `.local/launcher.sh`.
 
 ## Tested on
 
 One GA36-MB V1.2 (A33) with goodluckOS 0.2.1. Reports from other units are welcome.
+
+## Translations
+
+All the text is in one table, [src/idiomas.cpp](src/idiomas.cpp), one column per language. The translations haven't been reviewed by native speakers yet; corrections are welcome as an issue or a pull request.
 
 ## Build
 
@@ -44,7 +48,7 @@ podman run --rm -v "$PWD":/w -w /w interfaz-build make
 ./empaqueta.sh                                 # leaves the files for HOME in paquete/
 ```
 
-It is C++17 with SDL2, SDL2_image and SDL2_ttf, and uses the libraries and font that goodluckOS already ships.
+It is C++17 with SDL2, SDL2_image and SDL2_ttf, and uses the libraries and fonts that goodluckOS already ships.
 
 ## License
 

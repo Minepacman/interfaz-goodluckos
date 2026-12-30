@@ -224,7 +224,7 @@ int main(int argc, char** argv) {
         temaPoner(a, std::max(0, temaDe(estado::aj.interfaz)));
         a.swRejilla = rej && a.tema == T_SW;      // vuelve a donde estaba
     }
-    if (estado::aj.interfaz.empty()) { a.selObligado = true; capaAbrir(a, CAPA_SELECTOR); }
+    if (estado::aj.interfaz.empty()) { a.selObligado = true; capaAbrir(a, estado::aj.idioma < 0 ? CAPA_IDIOMA : CAPA_SELECTOR); }
 
     // Modo de pruebas: INTERFAZ_GUION="right,a,w300,art,shot=/tmp/x.bmp,quit"
     std::vector<std::string> guion;
@@ -457,7 +457,7 @@ int main(int argc, char** argv) {
             } else if (SDL_GetTicks() - a.abriendoDesde > (a.guion ? 200u : 6000u)) {
                 // appd tendria que haber cerrado ya esta interfaz. Si sigue aqui, no se abrio.
                 a.abriendo.clear();
-                avisar(a, "No se pudo abrir");
+                avisar(a, TR("No se pudo abrir"));
             } else a.sucio = true;
         }
     }

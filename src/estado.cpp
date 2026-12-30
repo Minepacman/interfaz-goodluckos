@@ -75,7 +75,8 @@ static std::vector<std::string> leerLineas(const std::string& ruta) {
 
 void cargar() {
     std::string dir = carpeta();
-    for (auto& l : leerLineas(dir + "/ajustes.ini")) {
+    auto ajustes = leerLineas(dir + "/ajustes.ini");
+    for (auto& l : ajustes) {
         size_t eq = l.find('=');
         if (eq == std::string::npos) continue;
         std::string k = l.substr(0, eq), v = l.substr(eq + 1);
@@ -85,8 +86,11 @@ void cargar() {
         else if (k == "animado") aj.animado = v != "0";
         else if (k == "inicio") aj.inicioRecientes = v == "recientes";
         else if (k == "sonido") aj.sonido = std::clamp(atoi(v.c_str()), -1, 2);
+        else if (k == "idioma") aj.idioma = idiomaDe(v);
         else if (k == "fps") aj.verFps = v == "1";
     }
+    // Quien ya usaba el menu antes de que hubiera idiomas lo conserva en espanol; al estrenarlo, se pregunta.
+    if (aj.idioma < 0 && !ajustes.empty()) aj.idioma = 0;
     recientes = leerLineas(dir + "/recientes.txt");
     favoritos = leerLineas(dir + "/favoritos.txt");
     if (recientes.size() > MAX_RECIENTES) recientes.resize(MAX_RECIENTES);
@@ -95,6 +99,7 @@ void cargar() {
 bool guardarAjustes() {
     falloGuardar = false;
     std::ostringstream o;
+    if (aj.idioma >= 0) o << "idioma=" << kIdiomas[aj.idioma].id << "\n";
     o << "interfaz=" << aj.interfaz << "\nsw_oscuro=" << (aj.swOscuro ? 1 : 0)
       << "\nps_color=" << aj.psColor << "\nanimado=" << (aj.animado ? 1 : 0)
       << "\ninicio=" << (aj.inicioRecientes ? "recientes" : "biblioteca")

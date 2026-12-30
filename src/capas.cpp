@@ -4,7 +4,7 @@
 using namespace graf;
 
 // --------------------------------------------------------------- ajustes ---
-enum { F_INTERFAZ, F_TEMA, F_COLOR, F_ANIMADO, F_INICIO, F_SONIDO, F_FPS, F_BRILLO, F_VOLUMEN, F_BIBLIOTECA, F_CONTROLES, F_SISTEMA, F_REINICIAR, F_APAGAR, F_ACERCA };
+enum { F_INTERFAZ, F_IDIOMA, F_TEMA, F_COLOR, F_ANIMADO, F_INICIO, F_SONIDO, F_FPS, F_BRILLO, F_VOLUMEN, F_BIBLIOTECA, F_CONTROLES, F_SISTEMA, F_REINICIAR, F_APAGAR, F_ACERCA };
 struct Fila { int id; Icono icono; std::string etiqueta, valor; float nivel; bool opciones; std::string ayuda; };
 
 static int brilloV = 0, brilloMax = 0, vol = -1, entSistema = -1;
@@ -13,35 +13,36 @@ constexpr int AJ_VISIBLES = 8;
 
 static std::vector<Fila> filas(const App& a) {
     std::vector<Fila> f;
-    f.push_back({F_INTERFAZ, I_INTERFAZ, "Interfaz", kTemas[a.tema].nombre, -1, true,
-                 "A abre el selector, con Puppy incluido. También: mantén SELECT y pulsa X"});
-    if (a.tema == T_SW) f.push_back({F_TEMA, I_SOL, "Tema", estado::aj.swOscuro ? "Oscuro" : "Claro", -1, true, ""});
+    f.push_back({F_INTERFAZ, I_INTERFAZ, TR("Interfaz"), TR(kTemas[a.tema].nombre), -1, true,
+                 TR("A abre el selector, con Puppy incluido. También: mantén SELECT y pulsa X")});
+    f.push_back({F_IDIOMA, I_INFO, estado::aj.idioma == 1 ? "Language" : std::string(TR("Idioma")) + " / Language", kIdiomas[std::max(0, estado::aj.idioma)].nombre, -1, true, ""});
+    if (a.tema == T_SW) f.push_back({F_TEMA, I_SOL, TR("Tema"), estado::aj.swOscuro ? TR("Oscuro") : TR("Claro"), -1, true, ""});
     else if (a.tema == T_PS) {
-        f.push_back({F_COLOR, I_SOL, "Color", psNombreColor(estado::aj.psColor), -1, true, ""});
-        f.push_back({F_ANIMADO, I_RAYO, "Fondo animado", estado::aj.animado ? "Sí" : "No", -1, true, ""});
+        f.push_back({F_COLOR, I_SOL, TR("Color"), TR(psNombreColor(estado::aj.psColor)), -1, true, ""});
+        f.push_back({F_ANIMADO, I_RAYO, TR("Fondo animado"), estado::aj.animado ? TR("Sí") : TR("No"), -1, true, ""});
     }
-    f.push_back({F_INICIO, I_RELOJ, "Al encender, abrir", estado::aj.inicioRecientes ? "Recientes" : "Biblioteca", -1, true,
-                 "Biblioteca: todos los juegos. Recientes: lo último que abriste"});
+    f.push_back({F_INICIO, I_RELOJ, TR("Al encender, abrir"), estado::aj.inicioRecientes ? TR("Recientes") : TR("Biblioteca"), -1, true,
+                 TR("Biblioteca: todos los juegos. Recientes: lo último que abriste")});
     {
         static const char* kNiv[] = {"No", "Bajo", "Medio"};
         int s = estado::aj.sonido;
-        f.push_back({F_SONIDO, I_ALTAVOZ, "Sonidos del menú",
-                     s < 0 ? std::string("Según el estilo (") + kNiv[sonido::nivel(a.tema)] + ")" : kNiv[std::clamp(s, 0, 2)], -1, true,
-                     "Cada estilo tiene los suyos. No suenan dentro de los juegos"});
+        f.push_back({F_SONIDO, I_ALTAVOZ, TR("Sonidos del menú"),
+                     s < 0 ? rellena(TR("Según el estilo ({})"), {TR(kNiv[sonido::nivel(a.tema)])}) : std::string(TR(kNiv[std::clamp(s, 0, 2)])), -1, true,
+                     TR("Cada estilo tiene los suyos. No suenan dentro de los juegos")});
     }
-    if (hayBrillo) f.push_back({F_BRILLO, I_SOL, "Brillo", "", brilloV / (float)brilloMax, false, ""});
-    if (vol >= 0) f.push_back({F_VOLUMEN, I_ALTAVOZ, "Volumen", std::to_string(vol) + "%", vol / 100.f, false, ""});
+    if (hayBrillo) f.push_back({F_BRILLO, I_SOL, TR("Brillo"), "", brilloV / (float)brilloMax, false, ""});
+    if (vol >= 0) f.push_back({F_VOLUMEN, I_ALTAVOZ, TR("Volumen"), std::to_string(vol) + "%", vol / 100.f, false, ""});
     int n = cat::totalJuegos();
-    f.push_back({F_BIBLIOTECA, I_TODOS, "Actualizar biblioteca",
-                 !cat::errores.empty() ? "Lectura incompleta" : std::to_string(n) + (n == 1 ? " juego" : " juegos"), -1, false,
-                 "Vuelve a leer la tarjeta. Se hace sola al arrancar, al volver de un juego y si cambia algo"});
-    f.push_back({F_CONTROLES, I_MANDO, "Controles", "", -1, false, "Botones del menú y combinaciones"});
-    f.push_back({F_FPS, I_RAYO, "Mostrar FPS", estado::aj.verFps ? "Sí" : "No", -1, true,
-                 "Cuadros por segundo y órdenes de dibujo, en una esquina. Para medir la fluidez"});
-    if (entSistema >= 0) f.push_back({F_SISTEMA, I_ENGRANAJE, "Ajustes del sistema", "", -1, false, ""});
-    f.push_back({F_REINICIAR, I_REINICIAR, "Reiniciar", "", -1, false, ""});
-    f.push_back({F_APAGAR, I_ENCENDIDO, "Apagar", "", -1, false, ""});
-    f.push_back({F_ACERCA, I_INFO, "Acerca de", "Interfaz " INTERFAZ_VERSION " para goodluckOS", -1, false, ""});
+    f.push_back({F_BIBLIOTECA, I_TODOS, TR("Actualizar biblioteca"),
+                 !cat::errores.empty() ? std::string(TR("Lectura incompleta")) : cuantosJuegos(n), -1, false,
+                 TR("Vuelve a leer la tarjeta. Se hace sola al arrancar, al volver de un juego y si cambia algo")});
+    f.push_back({F_CONTROLES, I_MANDO, TR("Controles"), "", -1, false, TR("Botones del menú y combinaciones")});
+    f.push_back({F_FPS, I_RAYO, TR("Mostrar FPS"), estado::aj.verFps ? TR("Sí") : TR("No"), -1, true,
+                 TR("Cuadros por segundo y órdenes de dibujo, en una esquina. Para medir la fluidez")});
+    if (entSistema >= 0) f.push_back({F_SISTEMA, I_ENGRANAJE, TR("Ajustes del sistema"), "", -1, false, ""});
+    f.push_back({F_REINICIAR, I_REINICIAR, TR("Reiniciar"), "", -1, false, ""});
+    f.push_back({F_APAGAR, I_ENCENDIDO, TR("Apagar"), "", -1, false, ""});
+    f.push_back({F_ACERCA, I_INFO, TR("Acerca de"), "Interfaz " INTERFAZ_VERSION " (goodluckOS)", -1, false, ""});
     return f;
 }
 
@@ -57,7 +58,7 @@ static Color fondoPista(const App&, const Paleta& p) { return p.pista; }
 
 static void dibAjustes(App& a) {
     Paleta p = paleta(a);
-    cabeceraCapa(a, p, I_ENGRANAJE, "Ajustes");
+    cabeceraCapa(a, p, I_ENGRANAJE, TR("Ajustes"));
 
     auto f = filas(a);
     int n = (int)f.size();
@@ -106,8 +107,16 @@ static void dibAjustes(App& a) {
     rect(24, Y + AJ_VISIBLES * H + 6, ANCHO - 48, 1, conAlfa(p.linea, .5f));
     if (!f[a.ajSel].ayuda.empty()) texto(f[a.ajSel].ayuda, 30, 412, 13, p.tenue, IZQ, ANCHO - 60);
     float x = 612;
-    x = dibPista(x, 456, "B", "Volver", p.texto, fondoPista(a, p));
-    dibPista(x, 456, "A", "Elegir", p.texto, fondoPista(a, p));
+    x = dibPista(x, 456, "B", TR("Volver"), p.texto, fondoPista(a, p));
+    dibPista(x, 456, "A", TR("Elegir"), p.texto, fondoPista(a, p));
+}
+
+// Cambia el idioma y relee el catalogo, porque los nombres de las categorias van en el.
+static void ponerIdioma(App& a, int i) {
+    estado::aj.idioma = i;
+    bool ok = estado::guardarAjustes();
+    revisarBiblioteca(a, "idioma", true, 0);
+    if (!ok) avisar(a, TR("No se pudo guardar: tarjeta llena o protegida"));
 }
 
 static void ajustesEntrada(App& a, Accion ac) {
@@ -129,6 +138,10 @@ static void ajustesEntrada(App& a, Accion ac) {
         estado::aj.interfaz = kTemas[a.tema].id; a.ajSel = 0; guardar = true;
         revisarBiblioteca(a, "estilo", true, 1);
         break;
+    case F_IDIOMA:
+        if (ac == A_OK) { capaAbrir(a, CAPA_IDIOMA); return; }
+        ponerIdioma(a, (std::max(0, estado::aj.idioma) + dir + N_IDIOMAS) % N_IDIOMAS);
+        break;
     case F_TEMA:    estado::aj.swOscuro = !estado::aj.swOscuro; guardar = true; break;
     case F_COLOR:   estado::aj.psColor = (estado::aj.psColor + dir + PS_COLORES) % PS_COLORES; guardar = true; break;
     case F_ANIMADO: estado::aj.animado = !estado::aj.animado; guardar = true; break;
@@ -148,11 +161,11 @@ static void ajustesEntrada(App& a, Accion ac) {
     case F_BIBLIOTECA: if (ac == A_OK) revisarBiblioteca(a, "manual", true, 2); break;
     case F_CONTROLES:  if (ac == A_OK) a.capa = CAPA_CONTROLES; break;
     case F_SISTEMA:   if (ac == A_OK) { a.capa = CAPA_NO; abrir(a, entSistema); } break;
-    case F_REINICIAR: if (ac == A_OK) { a.menuTitulo = "¿Reiniciar la consola?"; a.menu = {{"Reiniciar", M_REINICIAR, I_REINICIAR}, {"Cancelar", M_CANCELAR, I_FLECHA_IZQ}}; a.menuSel = 1; a.capa = CAPA_MENU; } break;
-    case F_APAGAR:    if (ac == A_OK) { a.menuTitulo = "¿Apagar la consola?"; a.menu = {{"Apagar", M_APAGAR, I_ENCENDIDO}, {"Cancelar", M_CANCELAR, I_FLECHA_IZQ}}; a.menuSel = 1; a.capa = CAPA_MENU; } break;
+    case F_REINICIAR: if (ac == A_OK) { a.menuTitulo = TR("¿Reiniciar la consola?"); a.menu = {{TR("Reiniciar"), M_REINICIAR, I_REINICIAR}, {TR("Cancelar"), M_CANCELAR, I_FLECHA_IZQ}}; a.menuSel = 1; a.capa = CAPA_MENU; } break;
+    case F_APAGAR:    if (ac == A_OK) { a.menuTitulo = TR("¿Apagar la consola?"); a.menu = {{TR("Apagar"), M_APAGAR, I_ENCENDIDO}, {TR("Cancelar"), M_CANCELAR, I_FLECHA_IZQ}}; a.menuSel = 1; a.capa = CAPA_MENU; } break;
     default: break;
     }
-    if (guardar && !estado::guardarAjustes()) avisar(a, "No se pudo guardar: tarjeta llena o protegida");
+    if (guardar && !estado::guardarAjustes()) avisar(a, TR("No se pudo guardar: tarjeta llena o protegida"));
 }
 
 // ------------------------------------------------------------- controles ---
@@ -160,22 +173,22 @@ struct Control { const char* teclas; const char* hace; };
 
 static void dibControles(App& a) {
     Paleta p = paleta(a);
-    cabeceraCapa(a, p, I_MANDO, "Controles");
+    cabeceraCapa(a, p, I_MANDO, TR("Controles"));
     const Control menu[] = {
-        {"Cruceta", kTemas[a.tema].cruceta},
-        {"A", "Abrir el juego o elegir"},
-        {"B", "Volver; en una lista, ir al principio"},
-        {"X", "Marcar o quitar favorito"},
-        {"Y", "Opciones del juego"},
-        {"START", "Ajustes"},
-        {"L1|R1", kTemas[a.tema].lr},
-        {"SELECT+X", "Cambiar de interfaz: mantén SELECT y pulsa X"},
+        {TR("Cruceta"), TR(kTemas[a.tema].cruceta)},
+        {"A", TR("Abrir el juego o elegir")},
+        {"B", TR("Volver; en una lista, ir al principio")},
+        {"X", TR("Marcar o quitar favorito")},
+        {"Y", TR("Opciones del juego")},
+        {"START", TR("Ajustes")},
+        {"L1|R1", TR(kTemas[a.tema].lr)},
+        {"SELECT+X", TR("Cambiar de interfaz: mantén SELECT y pulsa X")},
     };
     const Control sistema[] = {
-        {"START+SELECT", "Cerrar el juego y volver al menú"},
-        {"FN+VOL", "Brillo"},
-        {"FN+ABAJO", "Altavoz o audífonos"},
-        {"L2+R2", "Al encender: abrir Puppy por esta vez"},
+        {"START+SELECT", TR("Cerrar el juego y volver al menú")},
+        {"FN+VOL", TR("Brillo")},
+        {TR("FN+ABAJO"), TR("Altavoz o audífonos")},
+        {"L2+R2", TR("Al encender: abrir Puppy por esta vez")},
     };
     Color fondo = p.pista;
     Color tecla = p.oscuro ? conAlfa(p.texto, .92f) : p.texto;
@@ -198,17 +211,51 @@ static void dibControles(App& a) {
     };
     for (auto& c : menu) fila(c, std::string(c.teclas) == "SELECT+X");
     y += 6;
-    texto("DEL SISTEMA (goodluckOS)", 34, y - 8, 11, p.tenue, IZQ, 0, true);
+    texto(TR("DEL SISTEMA (goodluckOS)"), 34, y - 8, 11, p.tenue, IZQ, 0, true);
     y += 20;
     for (auto& c : sistema) fila(c, false);
-    dibPista(612, 456, "B", "Volver", p.texto, fondoPista(a, p));
+    dibPista(612, 456, "B", TR("Volver"), p.texto, fondoPista(a, p));
+}
+
+// ---------------------------------------------------------------- idioma ---
+// La primera pantalla que se ve al estrenar el menu; despues, en Ajustes > Idioma.
+static void dibIdioma(App& a) {
+    const Color B = rgb(0xFFFFFF), CIAN = rgb(0x2CC8F0);
+    degradadoV(0, 0, ANCHO, ALTO, rgb(0x0F1219), rgb(0x1D2433));
+    texto(kIdiomas[a.idSel].elige, ANCHO / 2, 26, 26, B, CENTRO);
+    const float W = 270, H = 84, X0 = 42, PX = 286, Y0 = 100, PY = 104;
+    for (int i = 0; i < N_IDIOMAS; ++i) {
+        float x = X0 + (i % 2) * PX, y = Y0 + (i / 2) * PY;
+        bool sel = i == a.idSel;
+        if (sel) { halo(x - 4, y - 4, W + 8, H + 8, 14, 10, conAlfa(CIAN, .5f)); rborde(x - 5, y - 5, W + 10, H + 10, 15, 4, CIAN); }
+        rrect(x, y, W, H, 10, sel ? rgb(0x2B3850) : rgb(0x202839));
+        texto(kIdiomas[i].nombre, x + W / 2, y + H / 2 - altoTexto(24) / 2.f, 24, sel ? B : conAlfa(B, .75f), CENTRO);
+    }
+    rect(0, 436, ANCHO, 44, rgb(0x0B0E14, .9f));
+    icono(I_FLECHA_DER, 598, 458, 14, conAlfa(B, .9f));
+    dibPista(582, 458, "A", kIdiomas[a.idSel].nombre, conAlfa(B, .9f), rgb(0x0B0E14));
+}
+
+static void idiomaEntrada(App& a, Accion ac) {
+    switch (ac) {
+    case A_IZQ:    if (a.idSel % 2) --a.idSel; break;
+    case A_DER:    if (a.idSel % 2 == 0 && a.idSel + 1 < N_IDIOMAS) ++a.idSel; break;
+    case A_ARRIBA: if (a.idSel >= 2) a.idSel -= 2; break;
+    case A_ABAJO:  if (a.idSel + 2 < N_IDIOMAS) a.idSel += 2; break;
+    case A_ATRAS: case A_AJUSTES: if (!a.selObligado) a.capa = CAPA_AJUSTES; break;
+    case A_OK:
+        ponerIdioma(a, a.idSel);
+        if (a.selObligado) capaAbrir(a, CAPA_SELECTOR); else a.capa = CAPA_AJUSTES;
+        break;
+    default: break;
+    }
 }
 
 // -------------------------------------------------------------- selector ---
 constexpr int N_OPC = N_TEMAS + 1;          // los estilos y, al final, Puppy
 constexpr int SEL_COLS = 4, SEL_FILAS = 2;    // 4 x 2: las ocho opciones, Puppy incluida, a la vez
-static const char* nombreOpc(int i) { return i < N_TEMAS ? kTemas[i].nombre : "Puppy (original)"; }
-static const char* descOpc(int i) { return i < N_TEMAS ? kTemas[i].desc : "El lanzador que trae goodluckOS, tal como venía"; }
+static const char* nombreOpc(int i) { return i < N_TEMAS ? TR(kTemas[i].nombre) : TR("Puppy (original)"); }
+static const char* descOpc(int i) { return i < N_TEMAS ? TR(kTemas[i].desc) : TR("El lanzador que trae goodluckOS, tal como venía"); }
 
 // Imitacion esquematica de Puppy para su vista previa.
 static void vistaPuppy(App& a) {
@@ -273,8 +320,8 @@ static void dibSelector(App& a) {
         if (toca >= 0) { hacerVista(a, toca); a.animando = true; }
     }
     degradadoV(0, 0, ANCHO, ALTO, rgb(0x0F1219), rgb(0x1D2433));
-    texto("Elige tu interfaz", ANCHO / 2, 14, 24, B, CENTRO);
-    texto("Para cambiarla después: Ajustes, o mantén SELECT y pulsa X", ANCHO / 2, 48, 13, conAlfa(B, .62f), CENTRO);
+    texto(TR("Elige tu interfaz"), ANCHO / 2, 14, 24, B, CENTRO);
+    texto(TR("Para cambiarla después: Ajustes, o mantén SELECT y pulsa X"), ANCHO / 2, 48, 13, conAlfa(B, .62f), CENTRO);
     const float W = 140, H = 105, X0 = 16, PX = 156, Y0 = 108, PY = 160;
     int enUso = temaDe(estado::aj.interfaz);
     SDL_Rect clip{0, 78, ANCHO, 352};
@@ -296,9 +343,9 @@ static void dibSelector(App& a) {
         }
         if (!sel) rect(x, y, W, H, rgb(0x0F1219, .42f));
         if (i == enUso) {
-            float tw = (float)anchoTexto("EN USO", 11, true) + 16;
+            float tw = (float)anchoTexto(TR("EN USO"), 11, true) + 16;
             rrect(x + W / 2 - tw / 2, y - 11, tw, 20, 10, sel ? CIAN : rgb(0x8A93A6));
-            texto("EN USO", x + W / 2, y - 1 - altoTexto(11) / 2.f, 11, rgb(0x0F1219), CENTRO, 0, true);
+            texto(TR("EN USO"), x + W / 2, y - 1 - altoTexto(11) / 2.f, 11, rgb(0x0F1219), CENTRO, 0, true);
         }
         texto(nombreOpc(i), x + W / 2, y + H + 11, 13, sel ? B : conAlfa(B, .75f), CENTRO, (int)W + 14, sel);
     }
@@ -309,15 +356,15 @@ static void dibSelector(App& a) {
         rrect(626, 80, 4, alto, 2, rgb(0xFFFFFF, .12f));
         rrect(626, ty, 4, th, 2, conAlfa(CIAN, .9f));
         int desde = primera * SEL_COLS + 1, hasta = std::min(N_OPC, (primera + SEL_FILAS) * SEL_COLS);
-        std::string t = std::to_string(desde) + "–" + std::to_string(hasta) + " de " + std::to_string(N_OPC);
+        std::string t = rellena(TR("{} de {}"), {std::to_string(desde) + "–" + std::to_string(hasta), std::to_string(N_OPC)});
         texto(t, 616, 50, 12, conAlfa(B, .62f), DER);
-        if (primera + SEL_FILAS < filas) texto("Hay más abajo", 28, 50, 12, conAlfa(CIAN, .95f));
-        else if (primera > 0) texto("Hay más arriba", 28, 50, 12, conAlfa(CIAN, .95f));
+        if (primera + SEL_FILAS < filas) texto(TR("Hay más abajo"), 28, 50, 12, conAlfa(CIAN, .95f));
+        else if (primera > 0) texto(TR("Hay más arriba"), 28, 50, 12, conAlfa(CIAN, .95f));
     }
     rect(0, 436, ANCHO, 44, rgb(0x0B0E14, .9f));
     float x = 612;
-    if (!a.selObligado) x = dibPista(x, 458, "B", "Volver", conAlfa(B, .9f), rgb(0x0B0E14));
-    x = dibPista(x, 458, "A", "Elegir", conAlfa(B, .9f), rgb(0x0B0E14));
+    if (!a.selObligado) x = dibPista(x, 458, "B", TR("Volver"), conAlfa(B, .9f), rgb(0x0B0E14));
+    x = dibPista(x, 458, "A", TR("Elegir"), conAlfa(B, .9f), rgb(0x0B0E14));
     texto(descOpc(a.selSel), 24, 458 - altoTexto(13) / 2.f, 13, conAlfa(B, .8f), IZQ, (int)x - 30);
 }
 
@@ -340,7 +387,7 @@ static void selectorEntrada(App& a, Accion ac) {
             a.capa = CAPA_NO; a.selObligado = false;
             capaLiberar(a);
             revisarBiblioteca(a, "estilo", true, 1);
-            if (!ok) avisar(a, "No se pudo guardar: tarjeta llena o protegida");
+            if (!ok) avisar(a, TR("No se pudo guardar: tarjeta llena o protegida"));
         }
         break;
     default: break;
@@ -385,10 +432,10 @@ static void menuEntrada(App& a, Accion ac) {
         else if (id == M_ARRANQUE && e) {
             bool estaba = estado::leerArranque() == e->clave();
             estado::ponerArranque(estaba ? nullptr : e);
-            avisar(a, estado::falloGuardar ? "No se pudo guardar: tarjeta llena o protegida"
-                                           : estaba ? "Ya no se abrirá al encender" : "Se abrirá al encender la consola");
-        } else if (id == M_APAGAR) { avisar(a, "Apagando…"); a.avisoHasta += 60000; sis::apagar(); }
-        else if (id == M_REINICIAR) { avisar(a, "Reiniciando…"); a.avisoHasta += 60000; sis::reiniciar(); }
+            avisar(a, estado::falloGuardar ? TR("No se pudo guardar: tarjeta llena o protegida")
+                                           : estaba ? TR("Ya no se abrirá al encender") : TR("Se abrirá al encender la consola"));
+        } else if (id == M_APAGAR) { avisar(a, TR("Apagando…")); a.avisoHasta += 60000; sis::apagar(); }
+        else if (id == M_REINICIAR) { avisar(a, TR("Reiniciando…")); a.avisoHasta += 60000; sis::reiniciar(); }
         break;
     }
     default: break;
@@ -404,6 +451,8 @@ void capaAbrir(App& a, Capa c) {
         hayBrillo = sis::brillo(&brilloV, &brilloMax);
         vol = sis::volumen();
         entSistema = cat::buscar("System\tSystem Settings");
+    } else if (c == CAPA_IDIOMA) {
+        a.idSel = estado::aj.idioma < 0 ? 1 : estado::aj.idioma;      // estreno: empieza en ingles
     } else if (c == CAPA_SELECTOR) {
         a.selSel = estado::aj.interfaz.empty() ? 0 : a.tema;
         a.selScroll = (float)std::clamp(a.selSel / SEL_COLS - SEL_FILAS + 1, 0, (N_OPC + SEL_COLS - 1) / SEL_COLS - SEL_FILAS);
@@ -416,13 +465,14 @@ void capaAbrir(App& a, Capa c) {
 void capaDibujar(App& a) {
     if (a.capa == CAPA_AJUSTES) dibAjustes(a);
     else if (a.capa == CAPA_SELECTOR) dibSelector(a);
+    else if (a.capa == CAPA_IDIOMA) dibIdioma(a);
     else if (a.capa == CAPA_MENU) dibMenu(a);
     else if (a.capa == CAPA_CONTROLES) dibControles(a);
 
     if (!a.abriendo.empty()) {
         rect(0, 0, ANCHO, ALTO, rgb(0x000000, .62f));
         if (const Arte* ic = arte(a.abriendoIcono)) dibArte(ic, ANCHO / 2 - 32, 126, 64, 64, false, 1);
-        texto("Abriendo", ANCHO / 2, 204, 15, rgb(0xFFFFFF, .7f), CENTRO);
+        texto(TR("Abriendo"), ANCHO / 2, 204, 15, rgb(0xFFFFFF, .7f), CENTRO);
         texto(a.abriendo, ANCHO / 2, 228, 24, rgb(0xFFFFFF), CENTRO, ANCHO - 80);
     } else if (!a.aviso.empty()) {
         float w = (float)anchoTexto(a.aviso, 15) + 36;
@@ -436,6 +486,7 @@ void capaDibujar(App& a) {
 void capaEntrada(App& a, Accion ac) {
     if (a.capa == CAPA_AJUSTES) ajustesEntrada(a, ac);
     else if (a.capa == CAPA_SELECTOR) selectorEntrada(a, ac);
+    else if (a.capa == CAPA_IDIOMA) idiomaEntrada(a, ac);
     else if (a.capa == CAPA_MENU) menuEntrada(a, ac);
     else if (a.capa == CAPA_CONTROLES) { if (ac == A_ATRAS || ac == A_OK || ac == A_AJUSTES) a.capa = CAPA_AJUSTES; }
 }

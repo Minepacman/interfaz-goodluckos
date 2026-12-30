@@ -107,8 +107,8 @@ void psDibujar(App& a, bool vp) {
 
     // Lista de la categoria.
     if (n == 0) {
-        const char* msg = a.cat == cat::RECIENTES ? "Lo último que abras aparecerá aquí"
-                        : a.cat == cat::FAVORITOS ? "Marca juegos con X para tenerlos aquí" : "No hay nada en esta categoría";
+        const char* msg = a.cat == cat::RECIENTES ? TR("Lo último que abras aparecerá aquí")
+                        : a.cat == cat::FAVORITOS ? TR("Marca juegos con X para tenerlos aquí") : TR("No hay nada en esta categoría");
         texto(msg, CX - 56, Y_SEL - 12, 18, conAlfa(B, .75f * la));
     }
     int desde = std::max(0, (int)std::floor(ps) - 3), hasta = std::min(n - 1, (int)std::ceil(ps) + 5);
@@ -141,10 +141,10 @@ void psDibujar(App& a, bool vp) {
     Color fondo = rgb(kColores[std::clamp(estado::aj.psColor, 0, PS_COLORES - 1)].arriba);
     Color cp = conAlfa(B, .9f);
     float x = 616;
-    x = dibPista(x, 461, "START", "Ajustes", cp, fondo);
-    x = dibPista(x, 461, "Y", "Opciones", cp, fondo);
-    x = dibPista(x, 461, "X", "Favorito", cp, fondo);
-    dibPista(x, 461, "A", "Abrir", cp, fondo);
+    x = dibPista(x, 461, "START", TR("Ajustes"), cp, fondo);
+    x = dibPista(x, 461, "Y", TR("Opciones"), cp, fondo);
+    x = dibPista(x, 461, "X", TR("Favorito"), cp, fondo);
+    dibPista(x, 461, "A", TR("Abrir"), cp, fondo);
 }
 
 void psEntrada(App& a, Accion ac) {

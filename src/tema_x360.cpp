@@ -57,7 +57,7 @@ void x360Dibujar(App& a, bool vp) {
         if (k > .01f) texto(C[i].nombre, FX, y - 6, 30, conAlfa(p.texto, k), IZQ, 380, true);
     }
     rect(FX, 112, 56, 4, p.resalte);
-    if (n > 0) texto(std::to_string(c.sel + 1) + " de " + std::to_string(n), FX + 68, 106, 13, p.tenue);
+    if (n > 0) texto(rellena(TR("{} de {}"), {std::to_string(c.sel + 1), std::to_string(n)}), FX + 68, 106, 13, p.tenue);
     dibEstado(a, 612, 30, p.texto, 15);
 
     // Tarjetas, de la mas lejana a la elegida.

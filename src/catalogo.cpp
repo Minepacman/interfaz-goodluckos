@@ -330,7 +330,7 @@ bool cargar(const char* motivo) {
                 if (r.esArchivo) continue;
                 std::string real = "/home/player/apps/" + carpeta;
                 r.declarada = r.e.catOrig;       // lo que la app dice ser ("Games"); Puppy la pone siempre en Apps
-                r.e.catOrig = "Apps";
+                r.e.catOrig = TR("Apps");
                 r.e.cmd = "cd " + comillas(real) + " && " + r.e.cmd;
                 if (!r.e.icono.empty() && r.e.icono[0] != '/') r.e.icono = real + "/" + r.e.icono;
                 apps.push_back(r);
@@ -341,14 +341,14 @@ bool cargar(const char* motivo) {
     }
 
     std::vector<Categoria> juegos, consolas, otras, apps, sistema;
-    Categoria& cJuegos = categoria(juegos, "juegos", "Juegos", "Juegos", I_MANDO, rgb(0x3B6FD9));
-    Categoria& cApps = categoria(apps, "apps", "Apps", "Apps", I_REJILLA, rgb(0x3E9A56));
-    Categoria& cSis = categoria(sistema, "sistema", "Sistema", "Sistema", I_ENGRANAJE, rgb(0x6B7280));
+    Categoria& cJuegos = categoria(juegos, "juegos", TR("Juegos"), TR("Juegos"), I_MANDO, rgb(0x3B6FD9));
+    Categoria& cApps = categoria(apps, "apps", TR("Apps"), TR("Apps"), I_REJILLA, rgb(0x3E9A56));
+    Categoria& cSis = categoria(sistema, "sistema", TR("Sistema"), TR("Sistema"), I_ENGRANAJE, rgb(0x6B7280));
     std::vector<int> terminal;
 
     auto interna = [&](const char* nombre, const char* desc, Interna que, Icono glifo) {
         Entrada e;
-        e.nombre = e.visible = nombre; e.desc = desc; e.catOrig = "Interfaz"; e.interna = que;
+        e.nombre = nombre; e.visible = TR(nombre); e.desc = TR(desc); e.catOrig = "Interfaz"; e.interna = que;
         e.glifo = glifo; e.color = rgb(0x4B5563); e.corto = "";
         E.push_back(e);
         cSis.ents.push_back((int)E.size() - 1);
@@ -412,11 +412,11 @@ bool cargar(const char* motivo) {
         Categoria* dest;
         if (co == "Games" || co == "Ports") { dest = &cJuegos; e.corto = co == "Ports" ? "PORT" : ""; }
         // Un juego puesto con el Instalador de apps va con los juegos, que es donde se le busca.
-        else if (co == "Apps" && (r.declarada == "Games" || r.declarada == "Ports")) { dest = &cJuegos; e.corto = "APP"; }
-        else if (co == "Apps" || co == "Applications" || co == "Emulators/Frontends") { dest = &cApps; e.glifo = I_REJILLA; }
+        else if (co == TR("Apps") && (r.declarada == "Games" || r.declarada == "Ports")) { dest = &cJuegos; e.corto = "APP"; }
+        else if (co == TR("Apps") || co == "Applications" || co == "Emulators/Frontends") { dest = &cApps; e.glifo = I_REJILLA; }
         else if (co == "System" || co == "Terminal") {
             dest = &cSis; e.glifo = co == "Terminal" ? I_TERMINAL : I_ENGRANAJE; e.color = rgb(0x4B5563);
-            for (const auto& t : kTrad) if (e.nombre == t.en) { e.visible = t.es; e.desc = t.desc; }
+            for (const auto& t : kTrad) if (e.nombre == t.en) { e.visible = TR(t.es); e.desc = TR(t.desc); }
             if (e.nombre == "Reboot") { e.interna = INT_REINICIAR; e.glifo = I_REINICIAR; }
             if (e.nombre == "Power Off") { e.interna = INT_APAGAR; e.glifo = I_ENCENDIDO; }
         } else {
@@ -437,12 +437,12 @@ bool cargar(const char* motivo) {
     porNombre(cApps.ents);
 
     Categoria rec, fav;
-    rec.id = "recientes"; rec.nombre = "Recientes"; rec.corto = "Recientes"; rec.icono = I_RELOJ; rec.color = rgb(0x3B6FD9);
-    fav.id = "favoritos"; fav.nombre = "Favoritos"; fav.corto = "Favoritos"; fav.icono = I_ESTRELLA; fav.color = rgb(0xC98A1B);
+    rec.id = "recientes"; rec.nombre = TR("Recientes"); rec.corto = TR("Recientes"); rec.icono = I_RELOJ; rec.color = rgb(0x3B6FD9);
+    fav.id = "favoritos"; fav.nombre = TR("Favoritos"); fav.corto = TR("Favoritos"); fav.icono = I_ESTRELLA; fav.color = rgb(0xC98A1B);
     // Biblioteca: todo lo que se puede jugar o abrir, junto y por nombre. Es la lista completa; las
     // demas categorias son partes de ella. Una ROM que sale en dos consolas (misma ruta) cuenta una vez.
     Categoria todo;
-    todo.id = "todo"; todo.nombre = "Biblioteca"; todo.corto = "Todo"; todo.icono = I_TODOS; todo.color = rgb(0xE5484D);
+    todo.id = "todo"; todo.nombre = TR("Biblioteca"); todo.corto = TR("Todo"); todo.icono = I_TODOS; todo.color = rgb(0xE5484D);
     {
         std::vector<std::pair<std::string, int>> orden;
         std::unordered_set<std::string> rutas;

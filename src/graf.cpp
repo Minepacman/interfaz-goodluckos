@@ -293,10 +293,15 @@ static TTF_Font* abrirFuente(int px, bool negrita, bool respaldo) {
     int clave = px * 4 + (negrita ? 1 : 0) + (respaldo ? 2 : 0);
     auto it = fuentes.find(clave);
     if (it != fuentes.end()) return it->second;
-    TTF_Font* f = TTF_OpenFont((respaldo ? rutaRespaldo : rutaFuente).c_str(), px);
+    TTF_Font* f = nullptr;
+    // La de respaldo es una fuente variable y su grosor de partida es el mas fino, que a este tamano casi
+    // no se lee: se pide la variante Medium (5) o Bold (7), que van en los 16 bits altos del indice.
+    bool variante = false;
+    if (respaldo && (f = TTF_OpenFontIndex(rutaRespaldo.c_str(), px, (long)(negrita ? 7 : 5) << 16))) variante = true;
+    if (!f) f = TTF_OpenFont((respaldo ? rutaRespaldo : rutaFuente).c_str(), px);
     if (f) {
         TTF_SetFontHinting(f, TTF_HINTING_LIGHT);
-        if (negrita) TTF_SetFontStyle(f, TTF_STYLE_BOLD);
+        if (negrita && !variante) TTF_SetFontStyle(f, TTF_STYLE_BOLD);
     }
     return fuentes[clave] = f;
 }
@@ -359,6 +364,7 @@ static const std::string& recortar(const std::string& s, int px, int maxW, bool 
     }
     std::string t = s.substr(0, cortes.empty() ? 0 : cortes[lo]);
     while (!t.empty() && t.back() == ' ') t.pop_back();
+    if (SDL_getenv("INTERFAZ_MEDIR")) fprintf(stderr, "RECORTE %d %s\n", maxW, s.c_str());
     if (recortes.size() > 2000) recortes.clear();
     return recortes[clave] = t + "\xE2\x80\xA6";
 }
@@ -385,26 +391,46 @@ int texto(const std::string& s0, float x, float y, int px, Color c, Alin a, int 
     if (!t.t) return 0;
     float dx = a == CENTRO ? x - t.w / 2.f : a == DER ? x - t.w : x;
     tinte(t.t, c);
-    SDL_FRect d{std::round(dx), std::round(y), (float)t.w, (float)t.h};
+    // La letra de respaldo tiene otra altura de linea: se centra en el hueco de la principal.
+    float dy = y + (altoTexto(px) - t.h) / 2.f;
+    SDL_FRect d{std::round(dx), std::round(dy), (float)t.w, (float)t.h};
     ++llamadas; SDL_RenderCopyF(R, t.t, nullptr, &d);
     return t.w;
+}
+
+// Trozos en los que se puede cortar una linea. El chino y el japones no separan palabras con espacios:
+// se puede cortar tras cada caracter, salvo antes de un cierre o de un kana pequeno y tras un parentesis.
+struct Trozo { std::string s; bool espacio; };
+
+static std::vector<Trozo> trocear(const std::string& s) {
+    static const std::string kNoEmpieza = "、。，．・：；？！）」』】ーぁぃぅぇぉっゃゅょァィゥェォッャュョ…";
+    std::vector<Trozo> r;
+    bool espacio = false, pega = false, previoCjk = false;
+    for (size_t i = 0; i < s.size();) {
+        unsigned char c = s[i];
+        if (c == ' ') { espacio = true; pega = previoCjk = false; ++i; continue; }
+        size_t n = c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+        std::string u = s.substr(i, n);
+        i += n;
+        bool cjk = n == 3 && ((c >= 0xE3 && c <= 0xE9) || c == 0xEF);
+        bool junta = !r.empty() && !espacio && (pega || (cjk ? kNoEmpieza.find(u) != std::string::npos : !previoCjk));
+        if (junta) r.back().s += u; else r.push_back({u, espacio});
+        espacio = false;
+        pega = u == "（" || u == "「";
+        previoCjk = cjk;
+    }
+    return r;
 }
 
 std::vector<std::string> envolver(const std::string& s, int px, int maxW, int maxLineas, bool negrita) {
     std::vector<std::string> lineas;
     std::string linea;
-    size_t i = 0;
-    while (i < s.size()) {
-        size_t j = s.find(' ', i);
-        if (j == std::string::npos) j = s.size();
-        std::string palabra = s.substr(i, j - i);
-        i = j + 1;
-        if (palabra.empty()) continue;
-        std::string prueba = linea.empty() ? palabra : linea + " " + palabra;
+    for (auto& t : trocear(s)) {
+        std::string prueba = linea.empty() ? t.s : linea + (t.espacio ? " " : "") + t.s;
         if (linea.empty() || anchoTexto(prueba, px, negrita) <= maxW) { linea = prueba; continue; }
         if ((int)lineas.size() == maxLineas - 1) { linea = prueba; continue; }   // la ultima se recorta al dibujar
         lineas.push_back(linea);
-        linea = palabra;
+        linea = t.s;
     }
     if (!linea.empty()) lineas.push_back(linea);
     return lineas;

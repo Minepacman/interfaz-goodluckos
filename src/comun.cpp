@@ -12,7 +12,7 @@ Entrada* App::actual() {
 
 int filaInicio(const Categoria& c) {
     int n = (int)c.ents.size();
-    return n > FILA_MAX ? FILA_MAX + 1 : n;   // el ultimo mosaico es "Ver todo"
+    return n > FILA_MAX ? FILA_MAX + 1 : n;   // el ultimo mosaico es TR("Ver todo")
 }
 
 // Caratula de un juego. Si no tiene imagen (o esta rota) se genera una con su color y su nombre.
@@ -130,7 +130,7 @@ bool revisarBiblioteca(App& a, const char* motivo, bool forzar, int avisarNivel)
     unsigned genAntes = cat::gen;
     bool ok = cat::cargar(motivo);
     if (cat::gen == genAntes) {      // no se pudo leer: sigue en uso la lista anterior, intacta
-        if (avisarNivel == 1 || avisarNivel == 2) avisar(a, cat::completa ? "No se pudo leer la tarjeta. Se conserva la lista anterior" : "Biblioteca incompleta: no se pudo leer parte de la tarjeta");
+        if (avisarNivel == 1 || avisarNivel == 2) avisar(a, cat::completa ? TR("No se pudo leer la tarjeta. Se conserva la lista anterior") : TR("Biblioteca incompleta: no se pudo leer parte de la tarjeta"));
         return false;
     }
     estado::aplicarListas();
@@ -149,7 +149,7 @@ bool revisarBiblioteca(App& a, const char* motivo, bool forzar, int avisarNivel)
     a.psCat = (float)a.cat; a.psSel = (float)c.sel;
     if (c.ents.empty()) a.swRejilla = false;
     int m = filaInicio(c);
-    bool enVerTodo = !a.swRejilla && a.swFila >= FILA_MAX;      // estaba sobre el mosaico "Ver todo"
+    bool enVerTodo = !a.swRejilla && a.swFila >= FILA_MAX;      // estaba sobre el mosaico TR("Ver todo")
     a.swFila = enVerTodo ? std::max(0, m - 1) : std::min(c.sel, std::max(0, m - 1));
     a.swRejObj = a.swRejScroll = -1;
     a.menuDe = -1;
@@ -157,9 +157,9 @@ bool revisarBiblioteca(App& a, const char* motivo, bool forzar, int avisarNivel)
     capaCatalogoNuevo(a);
     a.sucio = true;
     int ahoraN = cat::totalJuegos();
-    if (!ok) { if (avisarNivel == 1 || avisarNivel == 2) avisar(a, "Biblioteca incompleta: no se pudo leer parte de la tarjeta"); }
+    if (!ok) { if (avisarNivel == 1 || avisarNivel == 2) avisar(a, TR("Biblioteca incompleta: no se pudo leer parte de la tarjeta")); }
     else if (avisarNivel == 2 || (avisarNivel && (ahoraN != antes || habiaFallo))) {
-        std::string t = "Biblioteca actualizada: " + std::to_string(ahoraN) + (ahoraN == 1 ? " juego" : " juegos");
+        std::string t = rellena(TR("Biblioteca actualizada: {}"), {cuantosJuegos(ahoraN)});
         if (ahoraN != antes) t += " (" + std::string(ahoraN > antes ? "+" : "") + std::to_string(ahoraN - antes) + ")";
         avisar(a, t);
     }
@@ -197,8 +197,8 @@ void alternarFavorito(App& a) {
         Categoria& c = cat::C[a.cat];
         a.swFila = std::min(a.swFila, std::max(0, filaInicio(c) - 1));
     }
-    avisar(a, estado::falloGuardar ? "No se pudo guardar: tarjeta llena o protegida"
-                                   : era ? "Quitado de favoritos" : "Añadido a favoritos");
+    avisar(a, estado::falloGuardar ? TR("No se pudo guardar: tarjeta llena o protegida")
+                                   : era ? TR("Quitado de favoritos") : TR("Añadido a favoritos"));
 }
 
 void abrirOpciones(App& a) {
@@ -206,16 +206,16 @@ void abrirOpciones(App& a) {
     if (!e || e->interna != INT_NO) return;
     a.menuTitulo = e->visible;
     a.menu.clear();
-    a.menu.push_back({estado::esFavorito(e->clave()) ? "Quitar de favoritos" : "Añadir a favoritos", M_FAVORITO, I_ESTRELLA});
-    a.menu.push_back({estado::leerArranque() == e->clave() ? "No abrir al encender" : "Abrir al encender la consola", M_ARRANQUE, I_RAYO});
-    a.menu.push_back({"Cancelar", M_CANCELAR, I_FLECHA_IZQ});
+    a.menu.push_back({estado::esFavorito(e->clave()) ? TR("Quitar de favoritos") : TR("Añadir a favoritos"), M_FAVORITO, I_ESTRELLA});
+    a.menu.push_back({estado::leerArranque() == e->clave() ? TR("No abrir al encender") : TR("Abrir al encender la consola"), M_ARRANQUE, I_RAYO});
+    a.menu.push_back({TR("Cancelar"), M_CANCELAR, I_FLECHA_IZQ});
     a.menuSel = 0;
     capaAbrir(a, CAPA_MENU);
 }
 
 void abrirEnergia(App& a) {
-    a.menuTitulo = "Energía";
-    a.menu = {{"Apagar la consola", M_APAGAR, I_ENCENDIDO}, {"Reiniciar", M_REINICIAR, I_REINICIAR}, {"Cancelar", M_CANCELAR, I_FLECHA_IZQ}};
+    a.menuTitulo = TR("Energía");
+    a.menu = {{TR("Apagar la consola"), M_APAGAR, I_ENCENDIDO}, {TR("Reiniciar"), M_REINICIAR, I_REINICIAR}, {TR("Cancelar"), M_CANCELAR, I_FLECHA_IZQ}};
     a.menuSel = 2;
     capaAbrir(a, CAPA_MENU);
 }
@@ -226,12 +226,12 @@ void abrir(App& a, int idx) {
     switch (e.interna) {
     case INT_AJUSTES:  capaAbrir(a, CAPA_AJUSTES); return;
     case INT_APAGAR:
-        a.menuTitulo = "¿Apagar la consola?";
-        a.menu = {{"Apagar", M_APAGAR, I_ENCENDIDO}, {"Cancelar", M_CANCELAR, I_FLECHA_IZQ}};
+        a.menuTitulo = TR("¿Apagar la consola?");
+        a.menu = {{TR("Apagar"), M_APAGAR, I_ENCENDIDO}, {TR("Cancelar"), M_CANCELAR, I_FLECHA_IZQ}};
         a.menuSel = 1; capaAbrir(a, CAPA_MENU); return;
     case INT_REINICIAR:
-        a.menuTitulo = "¿Reiniciar la consola?";
-        a.menu = {{"Reiniciar", M_REINICIAR, I_REINICIAR}, {"Cancelar", M_CANCELAR, I_FLECHA_IZQ}};
+        a.menuTitulo = TR("¿Reiniciar la consola?");
+        a.menu = {{TR("Reiniciar"), M_REINICIAR, I_REINICIAR}, {TR("Cancelar"), M_CANCELAR, I_FLECHA_IZQ}};
         a.menuSel = 1; capaAbrir(a, CAPA_MENU); return;
     default: break;
     }

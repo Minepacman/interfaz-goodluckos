@@ -5,12 +5,13 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
 constexpr int ANCHO = 640;
 constexpr int ALTO  = 480;
-#define INTERFAZ_VERSION "1.4.1"
+#define INTERFAZ_VERSION "1.5"
 
 // ---------------------------------------------------------------- color ---
 struct Color { Uint8 r = 255, g = 255, b = 255, a = 255; };
@@ -136,6 +137,7 @@ struct Ajustes {
     bool animado = true;
     bool inicioRecientes = false;   // al encender: false abre la Biblioteca completa, true los Recientes
     int sonido = -1;                // -1 segun el estilo (los dos primeros, callados), 0 no, 1 bajo, 2 medio
+    int idioma = -1;                // indice en kIdiomas; -1 si todavia no se eligio
     bool verFps = false;            // medidor de cuadros por segundo en una esquina
 };
 
@@ -156,6 +158,15 @@ bool leerPosicion(std::string& catId, std::string& clave, bool& rejilla);
 std::string leerArranque();  // clave del juego que arranca al encender (como en Puppy)
 void ponerArranque(const Entrada* e);
 }
+
+// ------------------------------------------------------------- idiomas ---
+struct Idioma { const char* id; const char* nombre; const char* elige; };
+constexpr int N_IDIOMAS = 6;
+extern const Idioma kIdiomas[N_IDIOMAS];
+int idiomaDe(const std::string& id);         // -1 si no existe
+const char* TR(const char* es);               // el texto en el idioma elegido (la clave es el espanol)
+std::string rellena(const char* plantilla, std::initializer_list<std::string> valores);   // "{}" por cada valor
+std::string cuantosJuegos(int n);
 
 // ------------------------------------------------------------- sistema ---
 namespace sis {
@@ -182,7 +193,7 @@ struct Paso { const char* antes; explicit Paso(const char* p) : antes(punto.exch
 
 // ------------------------------------------------------------------ app ---
 enum Accion { A_NADA, A_ARRIBA, A_ABAJO, A_IZQ, A_DER, A_OK, A_ATRAS, A_FAV, A_OPC, A_AJUSTES, A_L, A_R, A_SELECTOR };
-enum Capa { CAPA_NO, CAPA_AJUSTES, CAPA_SELECTOR, CAPA_MENU, CAPA_CONTROLES };
+enum Capa { CAPA_NO, CAPA_AJUSTES, CAPA_SELECTOR, CAPA_MENU, CAPA_CONTROLES, CAPA_IDIOMA };
 
 struct OpcionMenu { std::string texto; int id; Icono icono; };
 
@@ -216,6 +227,7 @@ struct App {
 
     // Capas
     int ajSel = 0; float ajScroll = 0;
+    int idSel = 0;
     int selSel = 0; bool selObligado = false; float selScroll = 0;
     SDL_Texture* vista[9] = {}; bool vistaLista[9] = {}; bool vistaSucia = false; Uint32 vistaHecha = 0;
     std::string menuTitulo; std::vector<OpcionMenu> menu; int menuSel = 0; int menuDe = -1;

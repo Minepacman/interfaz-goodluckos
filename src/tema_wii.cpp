@@ -75,9 +75,9 @@ void wiiDibujar(App& a, bool vp) {
         texto(lado ? "START" : "L1 · R1", cx, cy + 36, 11, p.tenue, CENTRO, 0, true);
     }
     float xd = 500;
-    xd = dibPista(xd, 458, "Y", "Opciones", p.texto, p.pista);
-    xd = dibPista(xd, 458, "X", "Favorito", p.texto, p.pista);
-    dibPista(xd, 458, "A", "Abrir", p.texto, p.pista);
+    xd = dibPista(xd, 458, "Y", TR("Opciones"), p.texto, p.pista);
+    xd = dibPista(xd, 458, "X", TR("Favorito"), p.texto, p.pista);
+    dibPista(xd, 458, "A", TR("Abrir"), p.texto, p.pista);
     dibEstado(a, 612, 458, p.texto, 13, true);
 }
 

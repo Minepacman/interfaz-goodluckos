@@ -66,8 +66,9 @@ void steamDibujar(App& a, bool vp) {
         float ty = HY + 38;
         for (auto& l : envolver(e->visible, 19, 156, 3, true)) { texto(l, HX + 18, ty, 19, rgb(0xFFFFFF), IZQ, 156, true); ty += 24; }
         for (auto& l : envolver(e->desc, 12, 156, 2)) { texto(l, HX + 18, ty + 2, 12, conAlfa(p.texto, .7f), IZQ, 156); ty += 16; }
-        rrect(HX + 18, HY + HH - 46, 104, 32, 3, rgb(0x5BA32B));
-        texto("JUGAR", HX + 70, HY + HH - 32 - altoTexto(15) / 2.f, 15, rgb(0xFFFFFF), CENTRO, 0, true);
+        float bw = std::max(104.f, (float)anchoTexto(TR("JUGAR"), 15, true) + 28);
+        rrect(HX + 18, HY + HH - 46, bw, 32, 3, rgb(0x5BA32B));
+        texto(TR("JUGAR"), HX + 18 + bw / 2, HY + HH - 32 - altoTexto(15) / 2.f, 15, rgb(0xFFFFFF), CENTRO, 0, true);
         if (estado::esFavorito(e->clave())) icono(I_ESTRELLA, HX + 146, HY + HH - 32, 18, rgb(0xFFD25A));
     } else {
         icono(c.icono, HX + HW / 2, HY + 84, 52, conAlfa(p.tenue, .6f));

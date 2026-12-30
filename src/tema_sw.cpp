@@ -53,9 +53,9 @@ static void pie(const Paleta& p, const char* ok, bool volver, const std::string&
     using namespace graf;
     rect(24, 430, ANCHO - 48, 1, p.linea);
     float x = 612;
-    if (juego && opciones) x = dibPista(x, 455, "Y", "Opciones", p.texto, p.fondo);
-    if (juego) x = dibPista(x, 455, "X", "Favorito", p.texto, p.fondo);
-    if (volver) x = dibPista(x, 455, "B", "Volver", p.texto, p.fondo);
+    if (juego && opciones) x = dibPista(x, 455, "Y", TR("Opciones"), p.texto, p.fondo);
+    if (juego) x = dibPista(x, 455, "X", TR("Favorito"), p.texto, p.fondo);
+    if (volver) x = dibPista(x, 455, "B", TR("Volver"), p.texto, p.fondo);
     x = dibPista(x, 455, "A", ok, p.texto, p.fondo);
     if (!titulo.empty()) texto(titulo, 28, 455 - altoTexto(16) / 2.f, 16, p.acento, IZQ, (int)(x - 28), true);
     else icono(I_MANDO, 46, 455, 30, conAlfa(p.tenue, .8f));
@@ -89,7 +89,7 @@ static void rejilla(App& a, const Paleta& p) {
         if (i == c.sel) marco(a, p, x, y, GT, GT, 2);
     }
     SDL_RenderSetClipRect(R, nullptr);
-    if (n == 0) texto("No hay nada en esta categoría", ANCHO / 2, 230, 18, p.tenue, CENTRO);
+    if (n == 0) texto(TR("No hay nada en esta categoría"), ANCHO / 2, 230, 18, p.tenue, CENTRO);
 
     int filas = (n + COLS - 1) / COLS;
     float total = filas * GPASO;
@@ -99,7 +99,7 @@ static void rejilla(App& a, const Paleta& p) {
         rrect(630, ty + 4, 4, th - 8, 2, conAlfa(p.texto, .45f));
     }
     Entrada* e = a.actual();
-    pie(p, "Abrir", true, e ? e->visible : "", true, false);   // sin la pista de Y: deja sitio al titulo
+    pie(p, TR("Abrir"), true, e ? e->visible : "", true, false);   // sin la pista de Y: deja sitio al titulo
 }
 
 void swDibujar(App& a, bool vp) {
@@ -128,8 +128,8 @@ void swDibujar(App& a, bool vp) {
             rrect(x, Y0, T, T, 6, p.panel);
             circulo(x + T / 2, Y0 + 78, 36, conAlfa(p.texto, .08f));
             icono(I_TODOS, x + T / 2, Y0 + 78, 34, p.acento);
-            texto("Ver todo", x + T / 2, Y0 + 126, 16, p.texto, CENTRO);
-            texto(std::to_string(n) + " juegos", x + T / 2, Y0 + 148, 13, p.tenue, CENTRO);
+            texto(TR("Ver todo"), x + T / 2, Y0 + 126, 16, p.texto, CENTRO);
+            texto(cuantosJuegos(n), x + T / 2, Y0 + 148, 13, p.tenue, CENTRO);
         } else {
             Entrada& e = cat::E[c.ents[i]];
             bool cargando = false;
@@ -139,14 +139,14 @@ void swDibujar(App& a, bool vp) {
         }
         if (i == fila && focoFila) {
             marco(a, p, x, Y0, T, T, todos ? 6 : 2);
-            std::string titulo = todos ? "Todos los juegos de " + c.nombre : cat::E[c.ents[i]].visible;
+            std::string titulo = todos ? rellena(TR("Todos los juegos de {}"), {c.nombre}) : cat::E[c.ents[i]].visible;
             int w = std::min(anchoTexto(titulo, 20), ANCHO - 48);
             texto(titulo, std::clamp(x - 2, 24.f, (float)(ANCHO - 24 - w)), 70, 20, p.acento, IZQ, ANCHO - 48);
         }
     }
     if (m == 0) {
-        const char* msg = a.cat == cat::RECIENTES ? "Lo último que abras aparecerá aquí"
-                        : a.cat == cat::FAVORITOS ? "Marca juegos con X para tenerlos aquí" : "No hay nada en esta categoría";
+        const char* msg = a.cat == cat::RECIENTES ? TR("Lo último que abras aparecerá aquí")
+                        : a.cat == cat::FAVORITOS ? TR("Marca juegos con X para tenerlos aquí") : TR("No hay nada en esta categoría");
         rborde(X0, Y0, ANCHO - 2 * X0, T, 8, 2, conAlfa(p.tenue, .35f));
         icono(c.icono, ANCHO / 2, Y0 + 70, 44, conAlfa(p.tenue, .7f));
         texto(msg, ANCHO / 2, Y0 + 108, 17, p.tenue, CENTRO);
@@ -165,11 +165,11 @@ void swDibujar(App& a, bool vp) {
             Color cpul = pulso(a, p);
             halo(cx - D / 2 - 5, CYB - D / 2 - 5, D + 10, D + 10, D / 2 + 5, 8, conAlfa(cpul, .5f));
             anillo(cx, CYB, D / 2 + 6, 4, cpul);
-            texto(kBotones[i].nombre, cx, CYB + D / 2 + 13, 15, p.acento, CENTRO);
+            texto(TR(kBotones[i].nombre), cx, CYB + D / 2 + 13, 15, p.acento, CENTRO);
         }
     }
     bool enBotones = a.swFoco == 1 && !vp;
-    pie(p, enBotones ? "Elegir" : "Abrir", false, "", !enBotones && fila < std::min(n, FILA_MAX));
+    pie(p, enBotones ? TR("Elegir") : TR("Abrir"), false, "", !enBotones && fila < std::min(n, FILA_MAX));
 }
 
 void swEntrada(App& a, Accion ac) {
