@@ -46,7 +46,11 @@ static bool escribir(const std::string& ruta, const std::string& datos) {
     if (ok && fsync(fd) != 0) ok = false;
     if (close(fd) != 0) ok = false;
     if (ok && rename(tmp.c_str(), ruta.c_str()) != 0) ok = false;
-    if (!ok) unlink(tmp.c_str());
+    if (!ok) { unlink(tmp.c_str()); return false; }
+    // En FAT el rename libera el fichero anterior: si el directorio no llega a la tarjeta antes de un
+    // apagon, la entrada vieja se queda apuntando a espacio libre y el fichero se pierde.
+    int dfd = open(ruta.substr(0, ruta.rfind('/')).c_str(), O_RDONLY | O_DIRECTORY);
+    if (dfd >= 0) { fsync(dfd); close(dfd); }
     return ok;
 }
 
