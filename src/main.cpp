@@ -168,7 +168,7 @@ static void memoria(const char* etiqueta) {
 static bool ambiente(const App& a) {
     if (!a.abriendo.empty() || a.capa == CAPA_SELECTOR) return false;
     if (a.tema == T_PS) return estado::aj.animado;
-    if (a.tema == T_360 || a.tema == T_STEAM) return false;       // estilos sin nada que lata
+    if (a.tema == T_360 || a.tema == T_SERIES || a.tema == T_STEAM) return false;       // estilos sin nada que lata
     return a.capa == CAPA_NO || a.capa == CAPA_AJUSTES;     // pulso del borde de seleccion o de la esfera
 }
 

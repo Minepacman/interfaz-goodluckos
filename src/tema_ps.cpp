@@ -74,18 +74,7 @@ void psDibujar(App& a, bool vp) {
         a.animando |= acercar(a.psCat, (float)a.cat, a.dt, 13);
         a.animando |= acercar(a.psSel, (float)c.sel, a.dt, 17);
         a.animando |= acercar(a.psLista, 1, a.dt, 8);
-        // Fondo con la caratula del juego elegido: sale la anterior, y entra la nueva tras una pausa.
-        Entrada* e = a.actual();
-        std::string quiere = !e ? std::string() : !e->arte.empty() ? cat::arteBanner(*e) : cat::iconoDe(*e);
-        if (quiere != a.fondoQuiere) { a.fondoQuiere = quiere; a.fondoDesde = ahora; }
-        if (a.fondoRuta != a.fondoQuiere) {
-            if (acercar(a.fondoAlfa, 0, a.dt, 12)) a.animando = true;
-            else if (ahora - a.fondoDesde > 260) a.fondoRuta = a.fondoQuiere;
-            else a.animando = true;
-        } else if (!a.fondoRuta.empty()) {
-            const Arte* f = arte(a.fondoRuta);
-            if (f) a.animando |= acercar(a.fondoAlfa, 1, a.dt, 4);
-        }
+        fondoSeguir(a);       // fondo con la caratula del juego elegido
     }
     float pc = vp ? (float)a.cat : a.psCat, ps = vp ? (float)c.sel : a.psSel, la = vp ? 1.f : a.psLista;
     psFondo(a, !vp);

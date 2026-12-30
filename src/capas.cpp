@@ -253,7 +253,7 @@ static void idiomaEntrada(App& a, Accion ac) {
 
 // -------------------------------------------------------------- selector ---
 constexpr int N_OPC = N_TEMAS + 1;          // los estilos y, al final, Puppy
-constexpr int SEL_COLS = 4, SEL_FILAS = 2;    // 4 x 2: las ocho opciones, Puppy incluida, a la vez
+constexpr int SEL_COLS = 4, SEL_FILAS = 2;    // 4 x 2 a la vez; el resto, bajando
 static const char* nombreOpc(int i) { return i < N_TEMAS ? TR(kTemas[i].nombre) : TR("Puppy (original)"); }
 static const char* descOpc(int i) { return i < N_TEMAS ? TR(kTemas[i].desc) : TR("El lanzador que trae goodluckOS, tal como venía"); }
 
@@ -278,7 +278,7 @@ static void vistaPuppy(App& a) {
 }
 
 // Pinta la vista previa real de una opcion en su textura (a media resolucion). Una por cuadro, para
-// que el selector se abra al instante aunque haya ocho.
+// que el selector se abra al instante aunque haya muchas.
 static bool hacerVista(App& a, int i) {
     if (!SDL_RenderTargetSupported(R)) return false;
     if (!a.vista[i]) {

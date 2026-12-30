@@ -250,7 +250,7 @@ struct Paleta {
 };
 
 // Un estilo: como se llama, como se pinta y como responde al mando.
-enum { T_PS, T_SW, T_360, T_XBOX, T_DS, T_WII, T_STEAM, N_TEMAS };
+enum { T_PS, T_SW, T_360, T_XBOX, T_SERIES, T_DS, T_WII, T_STEAM, N_TEMAS };
 struct TemaDef {
     const char* id;               // lo que se guarda en ajustes.ini
     const char* nombre;
@@ -308,13 +308,15 @@ void psFondo(App& a, bool conArte);
 void swDibujar(App& a, bool vistaPrevia = false);
 void swEntrada(App& a, Accion ac);
 #define TEMA(x) void x##Dibujar(App& a, bool vistaPrevia); void x##Entrada(App& a, Accion ac); Paleta x##Paleta(const App& a); void x##Fondo(App& a);
-TEMA(x360) TEMA(xbox) TEMA(ds) TEMA(wii) TEMA(steam)
+TEMA(x360) TEMA(xbox) TEMA(series) TEMA(ds) TEMA(wii) TEMA(steam)
 #undef TEMA
 // Piezas que comparten los estilos nuevos (temas.cpp)
 void listaMover(App& a, int d);                       // mueve el cursor de la categoria actual
 void accionComun(App& a, Accion ac);                  // A, X, Y y START, iguales en todos
 float pistasComunes(const App& a, float xDer, float cy, Color c, Color fondo, bool volver = false);
 const char* vacioMsg(const App& a);
+std::string fondoDe(Entrada* e);                      // imagen de un juego para llenar la pantalla
+void fondoSeguir(App& a);                             // lleva a.fondoRuta y a.fondoAlfa hacia la del elegido
 Color psTinte(int i);
 const char* psNombreColor(int i);
 constexpr int PS_COLORES = 8;

@@ -40,6 +40,7 @@ const TemaDef kTemas[N_TEMAS] = {
     {"sw", "Estilo Switch", "Mosaicos grandes, botones redondos, tema claro u oscuro", swD, swEntrada, swPaleta, swFondoCapa, "Categoría anterior / siguiente", "Moverse por mosaicos y botones"},
     {"x360", "Estilo Xbox 360", "Paneles que se deslizan con tarjetas en fila", x360Dibujar, x360Entrada, x360Paleta, x360Fondo, "Saltar 10 juegos", "Arriba y abajo: sección. Lados: tarjeta"},
     {"xbox", "Estilo Xbox clásica", "Verde oscuro, esfera luminosa y lista en curva", xboxDibujar, xboxEntrada, xboxPaleta, xboxFondo, "Saltar 10 juegos", "Lados: sección. Arriba y abajo: juego"},
+    {"series", "Estilo Xbox Series", "El juego elegido de fondo, fila de juegos y tarjetas de categorías", seriesDibujar, seriesEntrada, seriesPaleta, seriesFondo, "Categoría anterior / siguiente", "Lados: juego. Abajo: categorías. Arriba: accesos"},
     {"ds", "Estilo Nintendo DS", "Dos pantallas: detalles arriba, elección abajo", dsDibujar, dsEntrada, dsPaleta, dsFondo, "Categoría anterior / siguiente", "Moverse por la rejilla de abajo"},
     {"wii", "Estilo Wii", "Rejilla clara de canales por páginas y barra con reloj", wiiDibujar, wiiEntrada, wiiPaleta, wiiFondo, "Categoría anterior / siguiente", "Moverse por los canales; pasa de página sola"},
     {"steam", "Estilo Steam", "Azul oscuro, juego destacado, estante y menú lateral", steamDibujar, steamEntrada, steamPaleta, steamFondo, "Saltar 10 juegos", "Arriba y abajo: categoría. Lados: juego"},
@@ -89,6 +90,22 @@ float pistasComunes(const App&, float xDer, float cy, Color c, Color fondo, bool
     x = dibPista(x, cy, "X", TR("Favorito"), c, fondo);
     if (volver) x = dibPista(x, cy, "B", TR("Volver"), c, fondo);
     return dibPista(x, cy, "A", TR("Abrir"), c, fondo);
+}
+
+std::string fondoDe(Entrada* e) { return !e ? std::string() : !e->arte.empty() ? cat::arteBanner(*e) : cat::iconoDe(*e); }
+
+// Al cambiar de juego sale la imagen anterior, y entra la nueva tras una pausa.
+void fondoSeguir(App& a) {
+    using namespace graf;
+    std::string quiere = fondoDe(a.actual());
+    if (quiere != a.fondoQuiere) { a.fondoQuiere = quiere; a.fondoDesde = ahora; }
+    if (a.fondoRuta != a.fondoQuiere) {
+        if (acercar(a.fondoAlfa, 0, a.dt, 12)) a.animando = true;
+        else { a.animando = true; if (ahora - a.fondoDesde > 260) a.fondoRuta = a.fondoQuiere; }
+    } else if (!a.fondoRuta.empty()) {
+        const Arte* f = arte(a.fondoRuta);
+        if (f) a.animando |= acercar(a.fondoAlfa, 1, a.dt, 4);
+    }
 }
 
 const char* vacioMsg(const App& a) {
