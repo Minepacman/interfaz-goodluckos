@@ -1,0 +1,247 @@
+// Piezas que comparten los dos estilos: caratulas, barra de estado, pistas de botones y acciones.
+#include "base.h"
+#include <unordered_map>
+
+Entrada* App::actual() {
+    if (cat < 0 || cat >= (int)cat::C.size()) return nullptr;
+    Categoria& c = cat::C[cat];
+    if (c.ents.empty()) return nullptr;
+    c.sel = std::clamp(c.sel, 0, (int)c.ents.size() - 1);
+    return &cat::E[c.ents[c.sel]];
+}
+
+int filaInicio(const Categoria& c) {
+    int n = (int)c.ents.size();
+    return n > FILA_MAX ? FILA_MAX + 1 : n;   // el ultimo mosaico es "Ver todo"
+}
+
+// Caratula de un juego. Si no tiene imagen (o esta rota) se genera una con su color y su nombre.
+void dibPortada(Entrada& e, float x, float y, float w, float h, bool cubrir, float alfa, bool* cargandoArte) {
+    using namespace graf;
+    std::string ruta = cat::arteDe(e, w, h);
+    if (ruta.empty() || arteFallo(ruta)) ruta = cat::iconoDe(e);
+    else cubrir = true;                       // las propias ya vienen con la forma del hueco
+    const Arte* ar = arte(ruta);
+    bool pendiente = !ar && !arteFallo(ruta);
+    float fund = ar ? std::min(1.f, (ahora - ar->listo) / 160.f) : 0.f;
+    if (cargandoArte && (pendiente || (ar && fund < 1))) *cargandoArte = true;
+
+    Color c = e.color;
+    bool entera = ar && !ar->alfa && cubrir && fund >= 1;
+    if (!entera) {
+        Color arriba = mezcla(c, rgb(0xFFFFFF), .16f), abajo = mezcla(c, rgb(0x000000), .42f);
+        if (ar && !ar->alfa && !cubrir) { arriba = abajo = rgb(0x000000, .35f); c = arriba; }
+        degradado4(x, y, w, h, conAlfa(arriba, alfa), conAlfa(c, alfa), conAlfa(c, alfa), conAlfa(abajo, alfa));
+    }
+    if (!ar && !pendiente) {
+        float m = std::min(w, h);
+        if (w >= 130) {
+            icono(e.glifo, x + w - m * .30f, y + h - m * .28f, m * .56f, rgb(0xFFFFFF, .13f * alfa));
+            int px = w >= 170 ? 18 : 15;
+            auto lineas = envolver(e.visible, px, (int)w - 24, 3, true);
+            int alto = altoTexto(px);
+            float ty = y + h * .46f - lineas.size() * alto / 2.f;
+            for (auto& l : lineas) { texto(l, x + w / 2, ty, px, rgb(0xFFFFFF, alfa), CENTRO, (int)w - 20, true); ty += alto; }
+            if (!e.corto.empty()) texto(e.corto, x + 10, y + 8, 12, rgb(0xFFFFFF, .78f * alfa), IZQ, (int)w - 20, true);
+        } else {
+            icono(e.glifo, x + w / 2, y + h / 2, m * .56f, rgb(0xFFFFFF, .9f * alfa));
+        }
+    }
+    if (ar) {
+        if (ar->alfa) {
+            // Logotipo suelto: centrado y con aire. Imagen grande con margenes transparentes: casi entera.
+            bool logo = ar->w < 200;
+            float cw = logo ? std::min(w, h) * .74f : w * .96f, ch = logo ? cw : h * .96f;
+            float esc = std::min(std::min(cw / ar->w, ch / ar->h), 2.f);
+            float dw = ar->w * esc, dh = ar->h * esc;
+            dibArte(ar, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh, false, alfa * fund);
+        } else {
+            dibArte(ar, x, y, w, h, cubrir, alfa * fund);
+        }
+    }
+}
+
+float dibEstado(const App& a, float xDer, float cy, Color c, int px, bool sinHora) {
+    using namespace graf;
+    float x = xDer;
+    float ty = cy - altoTexto(px) / 2.f;
+    if (a.bat >= 0) {
+        float bx = x - 27, by = cy - 6.5f;
+        rborde(bx, by, 24, 13, 3, 2, c);
+        rect(bx + 24, cy - 3, 2.5f, 6, c);
+        Color nivel = a.bat <= 15 && !a.cargando ? rgb(0xE5484D) : c;
+        rrect(bx + 3.5f, by + 3.5f, std::max(2.f, 17 * a.bat / 100.f), 6, 1, nivel);
+        x = bx - 7;
+        x -= texto(std::to_string(a.bat) + "%", x, ty, px, c, DER);
+        if (a.cargando) { icono(I_RAYO, x - 9, cy, 14, c); x -= 16; }
+        x -= 14;
+    }
+    if (!a.hora.empty() && !sinHora) x -= texto(a.hora, x, ty, px, c, DER) + 12;
+    if (!cat::errores.empty()) {      // la ultima lectura de la tarjeta fallo: que se vea en todas las pantallas
+        circulo(x - 9, cy, 9, rgb(0xF0A52B));
+        texto("!", x - 9, cy - altoTexto(13) / 2.f, 13, rgb(0x1A1A1A), CENTRO, 0, true);
+        x -= 30;
+    }
+    return x;
+}
+
+// Pista de boton alineada a la derecha: "(A) Abrir". Devuelve el borde izquierdo para encadenar.
+float dibPista(float xDer, float cy, const char* boton, const std::string& txt, Color c, Color fondo) {
+    using namespace graf;
+    const int px = 14;
+    float x = xDer - texto(txt, xDer, cy - altoTexto(px) / 2.f, px, c, DER);
+    std::string b = boton;
+    if (b.size() == 1) {
+        circulo(x - 17, cy, 10, c);
+        texto(b, x - 17, cy - altoTexto(12) / 2.f, 12, fondo, CENTRO, 0, true);
+        return x - 17 - 10 - 16;
+    }
+    float bw = anchoTexto(b, 11, true) + 14;
+    rrect(x - 7 - bw, cy - 9, bw, 18, 9, c);
+    texto(b, x - 7 - bw / 2, cy - altoTexto(11) / 2.f, 11, fondo, CENTRO, 0, true);
+    return x - 7 - bw - 16;
+}
+
+// Tecla dibujada como pastilla con borde ("SELECT", "L1"). x es el borde izquierdo.
+void dibTecla(float x, float cy, const std::string& t, Color c, Color fondo, float* ancho) {
+    using namespace graf;
+    float w = std::max(24.f, (float)anchoTexto(t, 12, true) + 16);
+    rrect(x, cy - 11, w, 22, 11, c);
+    texto(t, x + w / 2, cy - altoTexto(12) / 2.f, 12, fondo, CENTRO, 0, true);
+    if (ancho) *ancho = w;
+}
+
+// Relee la tarjeta si algo cambio en sus carpetas (o siempre, con forzar) y deja la categoria y el
+// cursor donde estaban: se buscan por identificador y por juego, no por posicion, porque la lista
+// puede haber crecido o encogido.
+bool revisarBiblioteca(App& a, const char* motivo, bool forzar, int avisarNivel) {
+    if (!forzar && cat::errores.empty() && cat::firma() == cat::firmaCargada) return true;
+    auto& C = cat::C;
+    std::string catId = a.cat >= 0 && a.cat < (int)C.size() ? C[a.cat].id : std::string();
+    int catPos = a.cat;
+    std::unordered_map<std::string, std::pair<std::string, int>> cursores;
+    for (auto& c : C) {
+        std::string clave;
+        if (!c.ents.empty()) clave = cat::E[c.ents[std::clamp(c.sel, 0, (int)c.ents.size() - 1)]].clave();
+        cursores[c.id] = {clave, c.sel};
+    }
+    int antes = cat::totalJuegos();
+    bool habiaFallo = !cat::errores.empty();
+    unsigned genAntes = cat::gen;
+    bool ok = cat::cargar(motivo);
+    if (cat::gen == genAntes) {      // no se pudo leer: sigue en uso la lista anterior, intacta
+        if (avisarNivel == 1 || avisarNivel == 2) avisar(a, cat::completa ? "No se pudo leer la tarjeta. Se conserva la lista anterior" : "Biblioteca incompleta: no se pudo leer parte de la tarjeta");
+        return false;
+    }
+    estado::aplicarListas();
+    estado::anotarBiblioteca(motivo);
+    for (auto& c : C) {
+        auto it = cursores.find(c.id);
+        if (it == cursores.end()) { c.sel = 0; continue; }
+        int n = (int)c.ents.size(), e = it->second.first.empty() ? -1 : cat::buscar(it->second.first);
+        c.sel = std::clamp(it->second.second, 0, std::max(0, n - 1));
+        if (e >= 0 && (n == 0 || c.ents[c.sel] != e))
+            for (int k = 0; k < n; ++k) if (c.ents[k] == e) { c.sel = k; break; }
+    }
+    int ci = cat::buscarCategoria(catId);
+    a.cat = ci >= 0 ? ci : std::clamp(catPos, 0, (int)C.size() - 1);
+    Categoria& c = C[a.cat];
+    a.psCat = (float)a.cat; a.psSel = (float)c.sel;
+    if (c.ents.empty()) a.swRejilla = false;
+    int m = filaInicio(c);
+    bool enVerTodo = !a.swRejilla && a.swFila >= FILA_MAX;      // estaba sobre el mosaico "Ver todo"
+    a.swFila = enVerTodo ? std::max(0, m - 1) : std::min(c.sel, std::max(0, m - 1));
+    a.swRejObj = a.swRejScroll = -1;
+    a.menuDe = -1;
+    a.vistaSucia = true;
+    capaCatalogoNuevo(a);
+    a.sucio = true;
+    int ahoraN = cat::totalJuegos();
+    if (!ok) { if (avisarNivel == 1 || avisarNivel == 2) avisar(a, "Biblioteca incompleta: no se pudo leer parte de la tarjeta"); }
+    else if (avisarNivel == 2 || (avisarNivel && (ahoraN != antes || habiaFallo))) {
+        std::string t = "Biblioteca actualizada: " + std::to_string(ahoraN) + (ahoraN == 1 ? " juego" : " juegos");
+        if (ahoraN != antes) t += " (" + std::string(ahoraN > antes ? "+" : "") + std::to_string(ahoraN - antes) + ")";
+        avisar(a, t);
+    }
+    return ok;
+}
+
+void avisar(App& a, const std::string& s) {
+    a.aviso = s;
+    a.avisoHasta = graf::ahora + 2200;
+    a.sucio = true;
+}
+
+void moverCategoria(App& a, int delta) {
+    int n = (int)cat::C.size();
+    int nueva = std::clamp(a.cat + delta, 0, n - 1);
+    if (nueva == a.cat) return;
+    a.cat = nueva;
+    Categoria& c = cat::C[a.cat];
+    c.sel = std::clamp(c.sel, 0, std::max(0, (int)c.ents.size() - 1));
+    a.psSel = (float)c.sel;
+    a.psLista = 0;
+    a.swFila = std::min(c.sel, std::max(0, filaInicio(c) - 1));
+    a.swObj = a.swScroll = 0;
+    a.swFoco = 0;
+    a.swRejObj = a.swRejScroll = -1;      // la rejilla recoloca el desplazamiento
+}
+
+void alternarFavorito(App& a) {
+    Entrada* e = a.actual();
+    if (!e || e->interna != INT_NO) return;
+    std::string clave = e->clave();
+    bool era = estado::esFavorito(clave);
+    estado::alternarFavorito(clave);
+    if (a.cat == cat::FAVORITOS) {
+        Categoria& c = cat::C[a.cat];
+        a.swFila = std::min(a.swFila, std::max(0, filaInicio(c) - 1));
+    }
+    avisar(a, estado::falloGuardar ? "No se pudo guardar: tarjeta llena o protegida"
+                                   : era ? "Quitado de favoritos" : "Añadido a favoritos");
+}
+
+void abrirOpciones(App& a) {
+    Entrada* e = a.actual();
+    if (!e || e->interna != INT_NO) return;
+    a.menuTitulo = e->visible;
+    a.menu.clear();
+    a.menu.push_back({estado::esFavorito(e->clave()) ? "Quitar de favoritos" : "Añadir a favoritos", M_FAVORITO, I_ESTRELLA});
+    a.menu.push_back({estado::leerArranque() == e->clave() ? "No abrir al encender" : "Abrir al encender la consola", M_ARRANQUE, I_RAYO});
+    a.menu.push_back({"Cancelar", M_CANCELAR, I_FLECHA_IZQ});
+    a.menuSel = 0;
+    capaAbrir(a, CAPA_MENU);
+}
+
+void abrirEnergia(App& a) {
+    a.menuTitulo = "Energía";
+    a.menu = {{"Apagar la consola", M_APAGAR, I_ENCENDIDO}, {"Reiniciar", M_REINICIAR, I_REINICIAR}, {"Cancelar", M_CANCELAR, I_FLECHA_IZQ}};
+    a.menuSel = 2;
+    capaAbrir(a, CAPA_MENU);
+}
+
+void abrir(App& a, int idx) {
+    if (idx < 0 || idx >= (int)cat::E.size()) return;
+    Entrada& e = cat::E[idx];
+    switch (e.interna) {
+    case INT_AJUSTES:  capaAbrir(a, CAPA_AJUSTES); return;
+    case INT_APAGAR:
+        a.menuTitulo = "¿Apagar la consola?";
+        a.menu = {{"Apagar", M_APAGAR, I_ENCENDIDO}, {"Cancelar", M_CANCELAR, I_FLECHA_IZQ}};
+        a.menuSel = 1; capaAbrir(a, CAPA_MENU); return;
+    case INT_REINICIAR:
+        a.menuTitulo = "¿Reiniciar la consola?";
+        a.menu = {{"Reiniciar", M_REINICIAR, I_REINICIAR}, {"Cancelar", M_CANCELAR, I_FLECHA_IZQ}};
+        a.menuSel = 1; capaAbrir(a, CAPA_MENU); return;
+    default: break;
+    }
+    std::string clave = e.clave();
+    std::string catId = cat::C[a.cat].id;
+    if (e.catOrig != "System" && e.catOrig != "Terminal") estado::anotarReciente(clave);
+    estado::guardarPosicion(catId, clave, a.swRejilla);
+    a.menuDe = idx;
+    a.abriendo = e.visible;
+    a.abriendoIcono = e.arte.empty() ? "" : e.arte + "/icono.png";
+    a.abriendoDesde = 0;      // el bucle principal lanza la orden tras pintar el aviso
+    a.sucio = true;
+}

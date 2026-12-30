@@ -1,0 +1,138 @@
+INTERFAZ PARA GOODLUCKOS
+========================
+Un menu de juegos con siete estilos, que se elige al primer arranque:
+
+  - Estilo PlayStation: barra de categorias, lista vertical, fondo de ondas.
+  - Estilo Switch: mosaicos grandes, botones redondos, tema claro u oscuro.
+  - Estilo Xbox 360: paneles que se deslizan, tarjetas en fila.
+  - Estilo Xbox clasica: verde oscuro, esfera luminosa, lista en curva.
+  - Estilo Nintendo DS: dos pantallas; detalles arriba, rejilla abajo.
+  - Estilo Wii: rejilla clara de canales por paginas, barra con reloj.
+  - Estilo Steam: azul oscuro, juego destacado, estante y menu lateral.
+  - Puppy (original): el menu que trae goodluckOS, sin cambios.
+
+Los estilos son dibujos propios inspirados en esas consolas: no llevan logos,
+tipografias, imagenes ni sonidos de ninguna de ellas.
+
+Muestra lo mismo que Puppy (lee los mismos ficheros .puppy, las carpetas de
+roms, los ports y las apps instaladas) y abre los juegos de la misma manera.
+La categoria "Biblioteca" reune todos los juegos y apps en una sola lista.
+No toca el sistema: todo vive en la particion HOME.
+
+
+INSTALAR
+--------
+1. Apaga la consola y pon su tarjeta (ranura TF1) en un ordenador.
+2. Copia a la raiz de la particion HOME el contenido de esta carpeta,
+   incluida la carpeta oculta ".local". Si pregunta, combina carpetas y
+   reemplaza ".local/launcher.sh" (es el unico fichero existente que cambia).
+   En macOS las carpetas ocultas se ven en Finder con Cmd + Mayus + punto.
+3. Expulsa la tarjeta, vuelve a ponerla en la consola y enciende.
+
+Lo que se copia:
+  .local/launcher.sh                         arranca la Interfaz (o Puppy)
+  .local/launcher.puppy.sh                   copia del launcher.sh original
+  .local/share/interfaz/interfaz             el programa
+  .local/share/interfaz/volver.sh            lo usa "Cambiar interfaz" en Puppy
+  .local/share/interfaz/LICENSE              licencia (MIT)
+  .local/share/applications/interfaz.puppy   entrada "Cambiar interfaz" en Puppy
+
+La Interfaz guarda sus datos en .config/interfaz/ (ajustes, recientes,
+favoritos y biblioteca.log). Borrar esa carpeta la deja como recien instalada.
+
+
+BOTONES
+-------
+  Cruceta / palanca izq.   moverse (mantener pulsado acelera)
+  A                        abrir el juego / elegir
+  B                        volver (en la lista: ir al principio)
+  X                        marcar o quitar favorito (actua al soltar el boton)
+  Y                        opciones del juego (favorito, abrir al encender)
+  START                    ajustes
+  L1 / R1                  segun el estilo (ver abajo)
+  SELECT + X               selector de interfaz: manten SELECT y pulsa X
+  START + SELECT           cerrar el juego y volver al menu (es de goodluckOS)
+
+Estilo PlayStation: izquierda y derecha cambian de categoria; arriba y abajo
+recorren los juegos.
+Estilo Switch: la fila muestra los 12 primeros juegos de la categoria y el
+ultimo mosaico ("Ver todo") abre la rejilla de esa categoria. El boton redondo
+"Biblioteca" abre la rejilla con todos los juegos de la consola. Al lado
+estan Favoritos, Ajustes y Apagar.
+
+Estilo Xbox 360: arriba y abajo cambian de seccion; izquierda y derecha
+recorren las tarjetas. L1 / R1 saltan 10 juegos.
+Estilo Xbox clasica: izquierda y derecha cambian de seccion; arriba y abajo
+recorren la lista. L1 / R1 saltan 10 juegos.
+Estilo Nintendo DS y Estilo Wii: la cruceta se mueve por la rejilla, que pasa
+de pagina sola. L1 / R1 cambian de categoria.
+Estilo Steam: arriba y abajo cambian de categoria en el menu lateral;
+izquierda y derecha recorren el estante. L1 / R1 saltan 10 juegos.
+En Ajustes > Controles sale siempre lo que hace cada boton en el estilo en uso.
+
+En Ajustes: interfaz, tema o color y fondo animado (solo en los estilos que
+los tienen), que se abre al encender (Biblioteca o Recientes), sonidos del
+menu, brillo, volumen, actualizar biblioteca, controles, mostrar FPS, los
+ajustes del sistema, reiniciar y apagar.
+
+Sonidos del menu: cada estilo tiene los suyos (mover, aceptar, volver, abrir),
+generados por el propio programa. Opciones: Segun el estilo, No, Bajo, Medio.
+"Segun el estilo" deja callados PlayStation y Switch, como hasta ahora, y pone
+los demas en Bajo. Nunca suenan dentro de un juego: el menu suelta el sonido
+antes de abrirlo y tambien cuando lleva un segundo y medio en silencio.
+
+Mostrar FPS: pinta en una esquina los cuadros por segundo y las ordenes de
+dibujo del ultimo cuadro, para comprobar la fluidez en la consola.
+
+La interfaz solo se cambia de tres maneras: en Ajustes > Interfaz, con
+SELECT + X desde el menu, o la primera vez que arranca. SELECT no hace nada
+por si solo y START + SELECT sigue siendo de goodluckOS.
+
+
+BIBLIOTECA
+----------
+La lista se lee de la tarjeta al arrancar y cada vez que se vuelve de un
+juego. Con el menu abierto se vuelve a leer sola si cambia algo en las
+carpetas (por ejemplo al copiar juegos por USB o al poner la tarjeta TF-2),
+al cambiar de interfaz, y a mano en Ajustes > Actualizar biblioteca.
+
+Si la tarjeta no se puede leer, se conserva la ultima lista buena, aparece un
+aviso y un signo "!" junto al reloj, y se reintenta sola. Los favoritos y
+recientes de un juego borrado dejan de verse, y vuelven si el juego regresa.
+
+En .config/interfaz/biblioteca.log queda apuntado cuantos juegos se
+encontraron en cada categoria cada vez que la cuenta cambia (ultimas 40
+lineas). Sirve para revisar despues por que faltaba algo.
+
+
+VOLVER A PUPPY
+--------------
+Cualquiera de estas formas sirve:
+
+  a) En el selector (SELECT + X, o Ajustes > Interfaz) elige "Puppy (original)".
+     Para regresar: en Puppy, Sistema > "Cambiar interfaz".
+  b) Solo por una vez: manten pulsados L2 + R2 mientras aparece el menu.
+  c) Desde un ordenador: crea un fichero vacio llamado usar_puppy.txt en la
+     raiz de HOME. Mientras exista, arranca Puppy.
+  d) Desinstalar: copia .local/launcher.puppy.sh encima de .local/launcher.sh
+     (o deja en launcher.sh la unica linea  /usr/bin/puppy ). No borres
+     launcher.sh: sin ese fichero la consola no tiene menu.
+
+Ademas es automatico: si la Interfaz falta, se cierra con error tres veces
+seguidas o no llega a mostrar nada en 20 segundos, se abre Puppy.
+El registro queda en /dev/shm/application/launcher.log hasta apagar.
+
+
+NOTAS
+-----
+- Las caratulas salen de roms/<consola>/icons y de los iconos de los ports.
+  Si un juego no tiene imagen (o esta danada) se dibuja una con su nombre.
+- Opcional: imagenes propias por juego en .local/share/interfaz/arte/<nombre>/
+  (nombre en minusculas y con guiones): alta.jpg 104x138, cuadro.jpg 188x188,
+  media.jpg 268x200, mini.jpg 128x96, banner.jpg 458x204 e icono.png 64x64.
+  El paquete no trae ninguna.
+- Los nombres se muestran sin las coletillas "(USA)", "[!]" ni el numero de
+  serie de las colecciones numeradas; los ficheros no se tocan.
+- El reloj solo aparece si la consola tiene la hora puesta.
+- Usa las bibliotecas y la fuente del propio goodluckOS (SDL2, SDL2_image,
+  SDL2_ttf, Inter); el paquete no incluye fuentes ni imagenes de terceros.
