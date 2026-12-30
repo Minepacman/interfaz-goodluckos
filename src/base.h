@@ -176,6 +176,7 @@ std::string hora();
 bool brillo(int* valor, int* max);
 void ponerBrillo(int valor);
 int  volumen();
+bool comoApp();                              // instalada con el App Installer: se abre desde Puppy y se vuelve a el
 void ponerVolumen(int v);
 bool lanzar(const Entrada& e);
 void apagar();
@@ -192,7 +193,7 @@ struct Paso { const char* antes; explicit Paso(const char* p) : antes(punto.exch
 }
 
 // ------------------------------------------------------------------ app ---
-enum Accion { A_NADA, A_ARRIBA, A_ABAJO, A_IZQ, A_DER, A_OK, A_ATRAS, A_FAV, A_OPC, A_AJUSTES, A_L, A_R, A_SELECTOR };
+enum Accion { A_NADA, A_ARRIBA, A_ABAJO, A_IZQ, A_DER, A_OK, A_ATRAS, A_FAV, A_OPC, A_AJUSTES, A_L, A_R, A_SELECTOR, A_SALIR };
 enum Capa { CAPA_NO, CAPA_AJUSTES, CAPA_SELECTOR, CAPA_MENU, CAPA_CONTROLES, CAPA_IDIOMA };
 
 struct OpcionMenu { std::string texto; int id; Icono icono; };

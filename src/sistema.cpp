@@ -103,6 +103,8 @@ void ponerVolumen(int v) {
     if (system(orden) != 0) SDL_Log("interfaz: amixer no pudo cambiar el volumen");
 }
 
+bool comoApp() { return SDL_getenv("INTERFAZ_APP") != nullptr; }
+
 static std::string comillas(const std::string& s) {
     std::string out = "'";
     for (char c : s) { if (c == '\'') out += "'\\''"; else out += c; }

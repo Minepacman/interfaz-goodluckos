@@ -59,6 +59,7 @@ static const char* const kTextos[][N_IDIOMAS] = {
     {"Opciones del juego", "Game options", "Opções do jogo", "游戏选项", "ゲームのオプション", "Опции игры"},
     {"Cambiar de interfaz: mantén SELECT y pulsa X", "Change style: hold SELECT and press X", "Trocar de estilo: segure SELECT e aperte X", "切换风格：按住 SELECT 再按 X", "スタイル変更：SELECTを押しながらX", "Сменить стиль: держите SELECT, нажмите X"},
     {"Cerrar el juego y volver al menú", "Close the game and return to the menu", "Fechar o jogo e voltar ao menu", "关闭游戏并返回菜单", "ゲームを終了してメニューに戻る", "Закрыть игру и вернуться в меню"},
+    {"Cerrar el juego; en el menú, volver a Puppy", "Close the game; in the menu, back to Puppy", "Fechar o jogo; no menu, voltar ao Puppy", "关闭游戏；在菜单中返回 Puppy", "ゲームを終了（メニューではPuppyに戻る）", "Закрыть игру; в меню — назад в Puppy"},
     {"FN+ABAJO", "FN+DOWN", "FN+BAIXO", "FN+下", "FN+下", "FN+ВНИЗ"},
     {"Altavoz o audífonos", "Speaker or headphones", "Alto-falante ou fones", "扬声器或耳机", "スピーカー／ヘッドホン", "Динамик или наушники"},
     {"Al encender: abrir Puppy por esta vez", "At startup: open Puppy this time only", "Ao ligar: abrir o Puppy só desta vez", "开机时：仅此一次打开 Puppy", "起動時：今回だけPuppyを開く", "При включении: разово открыть Puppy"},

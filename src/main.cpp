@@ -40,17 +40,17 @@ static Accion deBoton(Uint8 b) {
 // Combinacion para abrir el selector de interfaz: SELECT + X.
 // SELECT no hace nada por si solo en el menu, asi que mantenerlo no tiene efecto. X (favorito) actua al
 // soltarlo y solo si SELECT no intervino, de modo que da igual cual de los dos se pulse primero: la
-// combinacion nunca marca un favorito de paso. START se ignora mientras SELECT esta pulsado, porque
-// START + SELECT es de goodluckOS (cerrar el juego).
+// combinacion nunca marca un favorito de paso. START + SELECT es de goodluckOS (cerrar el juego); en el
+// menu no hace nada, salvo si la Interfaz se abrio como app: entonces se cierra y vuelve Puppy.
 enum Fisico { FIS_SELECT, FIS_X, FIS_START };
-struct Combo { bool sel = false, x = false, xPendiente = false; };
+struct Combo { bool sel = false, x = false, xPendiente = false, start = false; };
 
 static Accion fisico(Combo& c, Fisico b, bool abajo) {
     switch (b) {
     case FIS_SELECT:
         c.sel = abajo;
         if (abajo && c.x && c.xPendiente) { c.xPendiente = false; return A_SELECTOR; }
-        return A_NADA;
+        return abajo && c.start ? A_SALIR : A_NADA;
     case FIS_X:
         if (abajo) {
             if (c.x) return A_NADA;
@@ -63,7 +63,8 @@ static Accion fisico(Combo& c, Fisico b, bool abajo) {
         if (c.xPendiente) { c.xPendiente = false; return A_FAV; }
         return A_NADA;
     case FIS_START:
-        return abajo && !c.sel ? A_AJUSTES : A_NADA;
+        c.start = abajo;
+        return !abajo ? A_NADA : c.sel ? A_SALIR : A_AJUSTES;
     }
     return A_NADA;
 }
@@ -106,6 +107,10 @@ static void despachar(App& a, Accion ac) {
 static void despacharMudo(App& a, Accion ac) {
     a.sucio = true;
     if (!a.abriendo.empty()) return;
+    if (ac == A_SALIR) {
+        if (sis::comoApp()) { a.salir = true; a.codigoSalida = 42; }      // launcher.sh abre Puppy
+        return;
+    }
     if (ac == A_SELECTOR) {      // la combinacion vale en el menu y en Ajustes; en el selector, lo cierra
         if (a.capa == CAPA_NO || a.capa == CAPA_AJUSTES || a.capa == CAPA_CONTROLES) capaAbrir(a, CAPA_SELECTOR);
         else if (a.capa == CAPA_SELECTOR) capaEntrada(a, ac);
@@ -255,6 +260,8 @@ int main(int argc, char** argv) {
     Uint32 verDesde = SDL_GetTicks();
     Uint32 fpsDesde = SDL_GetTicks();
 
+    const Uint32 inicio = SDL_GetTicks();
+
     vigia::iniciar();
     while (!a.salir) {
         vigia::latir(a.tema);
@@ -286,6 +293,7 @@ int main(int argc, char** argv) {
             case SDL_KEYUP:
                 if (ev.key.keysym.sym == SDLK_x) ac = fisico(combo, FIS_X, false);
                 else if (ev.key.keysym.sym == SDLK_s) ac = fisico(combo, FIS_SELECT, false);
+                else if (ev.key.keysym.sym == SDLK_TAB) ac = fisico(combo, FIS_START, false);
                 else if (deTecla(ev.key.keysym.sym) == mantenida) mantenida = A_NADA;
                 break;
             case SDL_CONTROLLERBUTTONDOWN:
@@ -298,6 +306,7 @@ int main(int argc, char** argv) {
             case SDL_CONTROLLERBUTTONUP: {
                 if (ev.cbutton.button == SDL_CONTROLLER_BUTTON_BACK) { ac = fisico(combo, FIS_SELECT, false); break; }
                 if (ev.cbutton.button == SDL_CONTROLLER_BUTTON_X) { ac = fisico(combo, FIS_X, false); break; }
+                if (ev.cbutton.button == SDL_CONTROLLER_BUTTON_START) { ac = fisico(combo, FIS_START, false); break; }
                 Accion s = deBoton(ev.cbutton.button);
                 if (s == mantenida) mantenida = A_NADA;
                 break;
@@ -315,6 +324,7 @@ int main(int argc, char** argv) {
                 break;
             }
             }
+            if (ac == A_SALIR && real - inicio < 1000) ac = A_NADA;      // aun pulsados tras cerrar un juego: SDL los cuenta al abrir el mando
             if (ac != A_NADA) {
                 ultimaEntrada = real;
                 a.repeticion = 0;
@@ -342,7 +352,7 @@ int main(int argc, char** argv) {
                 // Botones fisicos, para probar la combinacion por el mismo camino que el mando.
                 static const struct { const char* n; Fisico f; bool abajo; } kFis[] = {
                     {"sel+", FIS_SELECT, true}, {"sel-", FIS_SELECT, false}, {"x+", FIS_X, true}, {"x-", FIS_X, false},
-                    {"start+", FIS_START, true}};
+                    {"start+", FIS_START, true}, {"start-", FIS_START, false}};
                 bool consumido = true;
                 if (t == "art") { if (graf::artePendiente() > 0) { consumido = false; esperaArte = true; } else esperaSim = 320; }
                 else if (t[0] == 'w') esperaSim = atoi(t.c_str() + 1);

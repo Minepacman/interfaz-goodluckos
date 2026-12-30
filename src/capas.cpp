@@ -185,7 +185,7 @@ static void dibControles(App& a) {
         {"SELECT+X", TR("Cambiar de interfaz: mantén SELECT y pulsa X")},
     };
     const Control sistema[] = {
-        {"START+SELECT", TR("Cerrar el juego y volver al menú")},
+        {"START+SELECT", sis::comoApp() ? TR("Cerrar el juego; en el menú, volver a Puppy") : TR("Cerrar el juego y volver al menú")},
         {"FN+VOL", TR("Brillo")},
         {TR("FN+ABAJO"), TR("Altavoz o audífonos")},
         {"L2+R2", TR("Al encender: abrir Puppy por esta vez")},

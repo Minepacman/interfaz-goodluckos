@@ -11,14 +11,17 @@
 
 PUPPY=/usr/bin/puppy
 DIR=/home/player/.local/share/interfaz
+[ -n "$INTERFAZ_APP" ] && DIR=/home/player/apps/Interfaz      # instalada como app: ver app/activar.sh
 BIN=$DIR/interfaz
 CONF=/home/player/.config/interfaz/ajustes.ini
 TMP=/dev/shm
 FALLOS=$TMP/interfaz_fallos
 VIVA=$TMP/interfaz_viva
+ABIERTA=$TMP/interfaz_abierta
 
 puppy() {
     echo "launcher.sh: se abre Puppy ($1)"
+    rm -f "$ABIERTA"      # como app, no vuelve hasta que se abra otra vez
     exec "$PUPPY"
 }
 
@@ -69,7 +72,7 @@ rc=$?
 kill "$vigilante" 2>/dev/null
 duracion=$(( $(segundos) - t0 ))
 
-[ "$rc" -eq 42 ] && puppy "elegido en el selector"
+[ "$rc" -eq 42 ] && puppy "elegido en el selector, o START + SELECT"
 
 if [ "$rc" -ne 0 ]; then
     # Cierre con error: se olvida la posicion guardada (por si era la causa) y se cuenta el fallo.
