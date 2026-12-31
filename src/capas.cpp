@@ -12,6 +12,7 @@ static bool hayBrillo = false;
 constexpr int AJ_VISIBLES = 8;
 
 static std::vector<Fila> filas(const App& a) {
+    vol = sis::volumen();
     std::vector<Fila> f;
     f.push_back({F_INTERFAZ, I_INTERFAZ, TR("Interfaz"), TR(kTemas[a.tema].nombre), -1, true,
                  TR("A abre el selector, con Puppy incluido. También: mantén SELECT y pulsa X")});
@@ -114,9 +115,9 @@ static void dibAjustes(App& a) {
 // Cambia el idioma y relee el catalogo, porque los nombres de las categorias van en el.
 static void ponerIdioma(App& a, int i) {
     estado::aj.idioma = i;
-    bool ok = estado::guardarAjustes();
-    revisarBiblioteca(a, "idioma", true, 0);
-    if (!ok) avisar(a, TR("No se pudo guardar: tarjeta llena o protegida"));
+    estado::guardarAjustes();
+    cat::pedir("idioma", true, 0);
+    a.sucio = true;
 }
 
 static void ajustesEntrada(App& a, Accion ac) {
@@ -136,7 +137,7 @@ static void ajustesEntrada(App& a, Accion ac) {
         if (ac == A_OK) { capaAbrir(a, CAPA_SELECTOR); return; }
         temaPoner(a, (a.tema + dir + N_TEMAS) % N_TEMAS);
         estado::aj.interfaz = kTemas[a.tema].id; a.ajSel = 0; guardar = true;
-        revisarBiblioteca(a, "estilo", true, 1);
+        cat::pedir("estilo", false, 1);
         break;
     case F_IDIOMA:
         if (ac == A_OK) { capaAbrir(a, CAPA_IDIOMA); return; }
@@ -158,14 +159,14 @@ static void ajustesEntrada(App& a, Accion ac) {
         vol = std::clamp(vol + dir * 5, 0, 100);
         sis::ponerVolumen(vol);
         break;
-    case F_BIBLIOTECA: if (ac == A_OK) revisarBiblioteca(a, "manual", true, 2); break;
+    case F_BIBLIOTECA: if (ac == A_OK) cat::pedir("manual", true, 2); break;
     case F_CONTROLES:  if (ac == A_OK) a.capa = CAPA_CONTROLES; break;
     case F_SISTEMA:   if (ac == A_OK) { a.capa = CAPA_NO; abrir(a, entSistema); } break;
     case F_REINICIAR: if (ac == A_OK) { a.menuTitulo = TR("¿Reiniciar la consola?"); a.menu = {{TR("Reiniciar"), M_REINICIAR, I_REINICIAR}, {TR("Cancelar"), M_CANCELAR, I_FLECHA_IZQ}}; a.menuSel = 1; a.capa = CAPA_MENU; } break;
     case F_APAGAR:    if (ac == A_OK) { a.menuTitulo = TR("¿Apagar la consola?"); a.menu = {{TR("Apagar"), M_APAGAR, I_ENCENDIDO}, {TR("Cancelar"), M_CANCELAR, I_FLECHA_IZQ}}; a.menuSel = 1; a.capa = CAPA_MENU; } break;
     default: break;
     }
-    if (guardar && !estado::guardarAjustes()) avisar(a, TR("No se pudo guardar: tarjeta llena o protegida"));
+    if (guardar) estado::guardarAjustes();
 }
 
 // ------------------------------------------------------------- controles ---
@@ -384,11 +385,10 @@ static void selectorEntrada(App& a, Accion ac) {
         } else {
             temaPoner(a, a.selSel);
             estado::aj.interfaz = kTemas[a.tema].id;
-            bool ok = estado::guardarAjustes();
+            estado::guardarAjustes();
             a.capa = CAPA_NO; a.selObligado = false;
             capaLiberar(a);
-            revisarBiblioteca(a, "estilo", true, 1);
-            if (!ok) avisar(a, TR("No se pudo guardar: tarjeta llena o protegida"));
+            cat::pedir("estilo", false, 1);
         }
         break;
     default: break;
@@ -434,8 +434,7 @@ static void menuEntrada(App& a, Accion ac) {
         else if (id == M_ARRANQUE && e) {
             bool estaba = estado::leerArranque() == e->clave();
             estado::ponerArranque(estaba ? nullptr : e);
-            avisar(a, estado::falloGuardar ? TR("No se pudo guardar: tarjeta llena o protegida")
-                                           : estaba ? TR("Ya no se abrirá al encender") : TR("Se abrirá al encender la consola"));
+            avisar(a, estaba ? TR("Ya no se abrirá al encender") : TR("Se abrirá al encender la consola"));
         } else if (id == M_APAGAR) { avisar(a, TR("Apagando…")); a.avisoHasta += 60000; sis::apagar(); }
         else if (id == M_REINICIAR) { avisar(a, TR("Reiniciando…")); a.avisoHasta += 60000; sis::reiniciar(); }
         break;
@@ -451,7 +450,7 @@ void capaAbrir(App& a, Capa c) {
     if (c == CAPA_AJUSTES) {
         a.ajSel = 0; a.ajScroll = 0;
         hayBrillo = sis::brillo(&brilloV, &brilloMax);
-        vol = sis::volumen();
+        sis::pedirVolumen();
         entSistema = cat::buscar("System\tSystem Settings");
     } else if (c == CAPA_IDIOMA) {
         a.idSel = estado::aj.idioma < 0 ? 1 : estado::aj.idioma;      // estreno: empieza en ingles

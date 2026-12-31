@@ -1,10 +1,11 @@
-// Interfaz: lanzador de juegos con dos estilos para goodluckOS.
+// Interfaz: lanzador de juegos con varios estilos para goodluckOS.
 // Bucle principal: entrada del mando, animacion y redibujado solo cuando hace falta.
 #include "base.h"
 #include <cstdio>
 #include <fstream>
 #include <malloc.h>
 #include <sstream>
+#include <unistd.h>
 
 constexpr Uint32 REPITE_TRAS_MS = 350, REPITE_CADA_MS = 70;
 constexpr int PALANCA_PULSA = 16000, PALANCA_SUELTA = 8000;
@@ -226,30 +227,80 @@ static void posicionInicial(App& a) {
     a.swRejObj = a.swRejScroll = -1;
 }
 
+static bool asincrono = false;      // en las pruebas con guion cada paso espera a lo que dejo en segundo plano, salvo con INTERFAZ_ASINCRONO
+
+static void senalDeVida() {          // launcher.sh espera esta senal de que la interfaz llego a pintar
+    static bool hecha = false;
+    if (hecha) return;
+    hecha = true;
+    const char* t = SDL_getenv("INTERFAZ_TMP");
+    std::ofstream((t ? std::string(t) : std::string("/dev/shm")) + "/interfaz_viva") << "1\n";
+}
+
+// La primera lectura de la tarjeta, con algo en movimiento en la pantalla si tarda. Devuelve nullptr si se
+// pidio salir o si en un minuto no hubo respuesta: launcher.sh lo cuenta como fallo, y al tercero abre Puppy.
+static cat::Lectura* esperarBiblioteca(SDL_Renderer* ren) {
+    Uint32 t0 = SDL_GetTicks();
+    for (;;) {
+        vigia::latir(-1);
+        if (cat::Lectura* l = cat::recoger()) return l;
+        Uint32 t = SDL_GetTicks() - t0;
+        SDL_Event ev;
+        while (SDL_PollEvent(&ev)) if (ev.type == SDL_QUIT) return nullptr;
+        if (t > 60000) { fprintf(stderr, "interfaz: la tarjeta no responde\n"); return nullptr; }
+        if (t < 150) { SDL_Delay(5); continue; }
+        vigia::en("presentar (GPU y pantalla)");
+        graf::ahora = SDL_GetTicks();
+        SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+        SDL_RenderClear(ren);
+        dibEspera(ANCHO / 2, ALTO / 2, 22, rgb(0xFFFFFF, .85f));
+        SDL_RenderPresent(ren);
+        graf::finCuadro();
+        senalDeVida();
+        SDL_Delay(15);
+    }
+}
+
+// Al salir se acaba de escribir lo pendiente. Si algo quedo atascado, no se le espera.
+static int salir(int rc) {
+    vigia::terminar();
+    if (!fondo::terminar(5000)) { fflush(nullptr); _exit(rc); }
+    return rc;
+}
+
 int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--version") { puts("interfaz " INTERFAZ_VERSION); return 0; }
     if (argc > 2 && std::string(argv[1]) == "--consolas") return consolaHoja(argv[2]) ? 0 : 1;   // hoja con los dibujos de las consolas
 
     estado::cargar();
     if (estado::aj.interfaz == "puppy" && !SDL_getenv("INTERFAZ_GUION")) return 42;   // launcher.sh abre Puppy
-    cat::cargar("inicio");
-    estado::aplicarListas();
-    estado::anotarBiblioteca("inicio");
+    cat::pedir("inicio", true, 0);      // se va leyendo mientras se prepara la pantalla
+    asincrono = SDL_getenv("INTERFAZ_ASINCRONO") != nullptr;
 
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) { fprintf(stderr, "interfaz: SDL_Init: %s\n", SDL_GetError()); return 1; }
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) { fprintf(stderr, "interfaz: SDL_Init: %s\n", SDL_GetError()); return salir(1); }
     SDL_Window* win = SDL_CreateWindow("Interfaz", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, ANCHO, ALTO, 0);
-    if (!win) { fprintf(stderr, "interfaz: ventana: %s\n", SDL_GetError()); SDL_Quit(); return 1; }
+    if (!win) { fprintf(stderr, "interfaz: ventana: %s\n", SDL_GetError()); SDL_Quit(); return salir(1); }
     SDL_Renderer* ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
-    if (!ren) { fprintf(stderr, "interfaz: renderer: %s\n", SDL_GetError()); SDL_Quit(); return 1; }
+    if (!ren) { fprintf(stderr, "interfaz: renderer: %s\n", SDL_GetError()); SDL_Quit(); return salir(1); }
     SDL_RenderSetLogicalSize(ren, ANCHO, ALTO);
     SDL_ShowCursor(SDL_DISABLE);
-    if (!graf::iniciar(ren)) { fprintf(stderr, "interfaz: no se pudo preparar el dibujo\n"); SDL_Quit(); return 1; }
+    if (!graf::iniciar(ren)) { fprintf(stderr, "interfaz: no se pudo preparar el dibujo\n"); SDL_Quit(); return salir(1); }
 
     SDL_GameController* mando = nullptr;
     for (int i = 0; i < SDL_NumJoysticks() && !mando; ++i)
         if (SDL_IsGameController(i)) mando = SDL_GameControllerOpen(i);
+
+    vigia::iniciar();
+    {
+        cat::Lectura* l = esperarBiblioteca(ren);
+        if (!l) return salir(1);
+        cat::poner(l);
+        estado::aplicarListas();
+        estado::anotarBiblioteca("inicio");
+    }
+    sis::pedirVolumen();      // para que Ajustes lo tenga al abrirse
 
     App a;
     posicionInicial(a);
@@ -277,13 +328,13 @@ int main(int argc, char** argv) {
     Accion mantenida = A_NADA, palanca = A_NADA;
     Uint32 proximaRep = 0;
     int palX = 0, palY = 0;
-    bool latido = false;
     Combo combo;
-    // Vigilancia de la biblioteca: cada 2 s se comparan las huellas de sus carpetas (unos cuantos stat).
+    // Vigilancia de la biblioteca: cada 2 s se comparan, en segundo plano, las huellas de sus carpetas (unos cuantos stat).
     // Tras un cambio se relee otra vez a los 3 s, por si seguian copiandose ficheros (en FAT la hora de
     // una carpeta solo tiene resolucion de 2 s). Si una lectura falla se reintenta cada vez mas espaciado.
     Uint32 proximaRevision = SDL_GetTicks() + 2000, asentarEn = 0;
     int reintentos = 0;
+    bool leiaAntes = false;
     const bool ciego = a.guion && SDL_getenv("INTERFAZ_CIEGO");      // pruebas de logica: solo se pinta lo que se captura
     const bool medirFps = SDL_getenv("INTERFAZ_FPS") != nullptr;
     int cuadros = 0, cuadrosVer = 0;
@@ -292,10 +343,8 @@ int main(int argc, char** argv) {
 
     const Uint32 inicio = SDL_GetTicks();
 
-    vigia::iniciar();
     while (!a.salir) {
         vigia::latir(a.tema);
-        vigia::punto = "entrada";
         Uint32 real = SDL_GetTicks();
 
         // ---- entrada ----
@@ -396,7 +445,7 @@ int main(int argc, char** argv) {
                 else if (t == "cuelga") for (;;) SDL_Delay(1000);      // para probar el vigilante
                 else if (t.compare(0, 5, "dump=") == 0) volcar(a, t.substr(5));
                 else if (t.compare(0, 3, "sh=") == 0) { if (system(t.substr(3).c_str()) != 0) fprintf(stderr, "guion: fallo %s\n", t.c_str()); }
-                else if (t == "revisa") { revisarBiblioteca(a, "cambio", false, 1); esperaSim = 16; }
+                else if (t == "revisa") { cat::pedir("cambio", false, 1); esperaSim = 16; }
                 else if (t.compare(0, 4, "esc=") == 0) {      // teclea ese texto en el buscador, letra a letra ("_" es un espacio)
                     for (size_t i = 4, n; i < t.size(); i += n) {
                         n = 1; while (i + n < t.size() && ((unsigned char)t[i + n] & 0xC0) == 0x80) ++n;
@@ -423,29 +472,41 @@ int main(int argc, char** argv) {
             }
         }
 
-        // ---- estado que cambia solo ----
-        vigia::punto = "imagenes a la GPU";
+        // ---- estado que cambia solo: se recoge lo que dejaron hecho los hilos de fondo ----
+        if (a.guion && !asincrono) fondo::esperarTodo();
+        vigia::en("imagenes a la GPU");
         if (graf::bombearArte()) { a.sucio = true; a.vistaSucia = true; }
-        vigia::punto = "bateria y hora";
+        if (cat::recogerIconos()) { a.sucio = true; a.vistaSucia = true; }
+        vigia::en("bateria y hora");
         if (real - ultimoEstado > 1000 || ultimoEstado == 0) {
             ultimoEstado = real;
-            bool carg = false;
-            int bat = sis::bateria(&carg);
+            sis::pedirBateria();
             std::string hora = sis::hora();
-            if (bat != a.bat || carg != a.cargando || hora != a.hora) { a.bat = bat; a.cargando = carg; a.hora = hora; a.sucio = true; }
+            if (hora != a.hora) { a.hora = hora; a.sucio = true; }
         }
-        vigia::punto = "revisar biblioteca";
-        if ((Sint32)(real - proximaRevision) >= 0) {
+        a.bat = sis::bateria(&a.cargando);
+        if (sis::novedad()) a.sucio = true;
+        if (estado::falloGuardar.exchange(false)) avisar(a, TR("No se pudo guardar: tarjeta llena o protegida"));
+
+        vigia::en("revisar biblioteca");
+        bool leyendo = cat::leyendo();
+        if (leyendo || leiaAntes) a.sucio = true;      // la senal de lectura gira, y al final se quita
+        leiaAntes = leyendo;
+        // El catalogo no se cambia en mitad de un menu emergente ni al abrir un juego: apuntan a sus entradas.
+        bool sePuede = a.abriendo.empty() && a.capa != CAPA_MENU;
+        if (sePuede) if (cat::Lectura* l = cat::recoger()) {
+            cat::Resultado res = ponerBiblioteca(a, l);
+            real = SDL_GetTicks();
+            if (res.puesta || !res.bien) asentarEn = res.cambio ? (real + 3000) | 1 : 0;
+            if (res.bien) reintentos = 0;
+            else { ++reintentos; proximaRevision = real + (reintentos < 3 ? 3000u : reintentos < 6 ? 10000u : 30000u); }
+        }
+        if ((Sint32)(real - proximaRevision) >= 0 && !cat::pedida()) {
             proximaRevision = real + 2000;
-            // Solo con el menu a la vista: no en mitad de un menu emergente, del selector ni al abrir un juego.
-            if (a.abriendo.empty() && (a.capa == CAPA_NO || a.capa == CAPA_AJUSTES || a.capa == CAPA_CONTROLES || a.capa == CAPA_BUSCAR)) {
-                bool cambio = cat::firma() != cat::firmaCargada, toca = asentarEn && (Sint32)(real - asentarEn) >= 0;
-                if (cambio || toca || !cat::errores.empty()) {
-                    bool ok = revisarBiblioteca(a, !cat::errores.empty() ? "reintento" : cambio ? "cambio" : "asentar", true, reintentos ? 3 : 1);
-                    asentarEn = cambio ? (real + 3000) | 1 : 0;
-                    if (ok) reintentos = 0;
-                    else { ++reintentos; proximaRevision = real + (reintentos < 3 ? 3000u : reintentos < 6 ? 10000u : 30000u); }
-                }
+            // Solo con el menu a la vista, no en el selector.
+            if (sePuede && (a.capa == CAPA_NO || a.capa == CAPA_AJUSTES || a.capa == CAPA_CONTROLES || a.capa == CAPA_BUSCAR)) {
+                bool toca = asentarEn && (Sint32)(real - asentarEn) >= 0, falto = !cat::errores.empty();
+                cat::pedir(falto ? "reintento" : toca ? "asentar" : "cambio", toca || falto, reintentos ? 3 : 1);
             }
         }
         Uint32 hora = a.guion ? sim : real;
@@ -456,7 +517,7 @@ int main(int argc, char** argv) {
         if (!(a.sucio || a.animando || amb || a.guion)) {
             ultimoCuadro = 0;
             // En reposo no se redibuja nada: solo se mira la entrada, cada vez mas espaciado.
-            vigia::punto = "reposo";
+            vigia::en("reposo");
             SDL_Delay(graf::artePendiente() > 0 ? 4 : real - ultimaEntrada > 5000 ? 25 : 10);
             continue;
         }
@@ -468,14 +529,14 @@ int main(int argc, char** argv) {
         a.animando = false;
         a.sucio = false;
         graf::llamadas = 0;
-        vigia::punto = "dibujar";
+        vigia::en("dibujar");
         bool pinta = !ciego || !captura.empty();
         if (pinta) dibujar(a);
         a.llamadasCuadro = graf::llamadas;
         if (!captura.empty()) { capturar(captura); captura.clear(); }
-        vigia::punto = "presentar (GPU y pantalla)";
+        vigia::en("presentar (GPU y pantalla)");
         if (pinta) SDL_RenderPresent(ren);
-        vigia::punto = "fin de cuadro";
+        vigia::en("fin de cuadro");
         graf::finCuadro();
         if (medirFps) {      // INTERFAZ_FPS=1: cuadros pintados por segundo, al registro
             ++cuadros;
@@ -487,33 +548,34 @@ int main(int argc, char** argv) {
             Uint32 t = SDL_GetTicks();
             if (t - verDesde >= 1000) { a.fps = (int)std::lround(cuadrosVer * 1000.0 / (t - verDesde)); cuadrosVer = 0; verDesde = t; }
         }
-        if (!latido) {       // launcher.sh espera esta senal de que la interfaz llego a pintar
-            latido = true;
-            const char* t = SDL_getenv("INTERFAZ_TMP");
-            std::ofstream((t ? std::string(t) : std::string("/dev/shm")) + "/interfaz_viva") << "1\n";
-        }
+        senalDeVida();
         if (!a.guion) {
             Uint32 tardo = SDL_GetTicks() - real;
             if (tardo < 15) SDL_Delay(15 - tardo);             // por si el renderer no espera al refresco
         }
 
-        // ---- abrir el juego elegido: ya se pinto el aviso "Abriendo" ----
+        // ---- abrir el juego elegido: el aviso "Abriendo" sigue en pantalla mientras tanto ----
         if (!a.abriendo.empty()) {
-            if (a.abriendoDesde == 0) {
-                vigia::punto = "soltar el sonido";
-                sonido::soltar();      // el juego necesita el dispositivo de sonido libre
-                a.abriendoDesde = SDL_GetTicks() | 1;
-                vigia::punto = "pedir a appd que abra el juego";
-                if (!sis::lanzar(cat::E[a.menuDe])) a.abriendoDesde = 1;   // fallo inmediato
-            } else if (SDL_GetTicks() - a.abriendoDesde > (a.guion ? 200u : 6000u)) {
+            a.sucio = true;
+            sis::Apertura va = sis::apertura();
+            if (a.abriendoSigue) {
+                if (va == sis::AP_EXISTE) abrirSigue(a);
+                else if (va == sis::AP_FALTA) {      // la lista se pone al dia sola en un par de segundos
+                    a.abriendo.clear();
+                    avisar(a, TR("Ese juego ya no está en la tarjeta"));
+                }
+            } else if (va == sis::AP_ABIERTO && a.abriendoDesde == 0) a.abriendoDesde = SDL_GetTicks() | 1;
+            else if (va == sis::AP_FALLO || (a.abriendoDesde && SDL_GetTicks() - a.abriendoDesde > (a.guion ? 200u : 6000u))) {
                 // appd tendria que haber cerrado ya esta interfaz. Si sigue aqui, no se abrio.
                 a.abriendo.clear();
                 avisar(a, TR("No se pudo abrir"));
-            } else a.sucio = true;
+            }
         }
     }
 
     vigia::terminar();
+    bool acabado = fondo::terminar(5000);      // lo ultimo elegido llega a la tarjeta antes de salir
+    if (!acabado) { fflush(nullptr); _exit(a.codigoSalida); }
     sonido::terminar();
     capaLiberar(a);
     graf::cerrar();

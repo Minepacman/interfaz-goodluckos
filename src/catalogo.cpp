@@ -6,6 +6,8 @@
 #include <dirent.h>
 #include <fstream>
 #include <map>
+#include <mutex>
+#include <set>
 #include <string_view>
 #include <sys/stat.h>
 #include <unordered_map>
@@ -18,19 +20,35 @@ std::vector<Categoria> C;
 bool completa = true;
 unsigned gen = 0;                       // sube con cada catalogo nuevo: invalida indices guardados
 std::vector<std::string> errores;       // lecturas que fallaron en el ultimo intento ("ruta: motivo")
-Uint64 firmaCargada = 0;
 int ultimaCargaMs = 0;
 static int total = 0;                   // juegos y apps distintos, los de consola incluidos
 
 struct Archivo {
     std::string nombre, desc, cmd, iconoDef;
     std::vector<std::string> dirs, exts, iconDirs;
-    bool iconosListos = false;
+    enum { SIN_PEDIR, PEDIDOS, LISTOS } estadoIconos = SIN_PEDIR;
     std::unordered_map<std::string, std::string> iconos;   // nombre sin extension -> ruta
 };
 static std::vector<Archivo> archivos;
-static std::vector<std::string> vigilados;   // ficheros y carpetas de los que sale el catalogo
-static std::vector<std::string> fallos;      // se llena durante una lectura
+static std::unordered_map<std::string, int> indice;        // clave de cada entrada -> su posicion
+static std::vector<std::string> fallos;      // se llena durante una lectura; solo la usa el carril BIBLIOTECA
+
+// Lo que sale de una revision de la tarjeta. Se prepara entero en segundo plano, indices incluidos, para que
+// ponerlo en uso sea solo un cambio de punteros.
+struct Lectura {
+    bool leida = false, cambio = false;      // leida: hubo que leer; si no, la huella era la misma
+    std::string motivo;
+    int avisar = 0, total = 0, ms = 0;
+    Uint64 firma = 0;
+    std::vector<Entrada> E;
+    std::vector<Categoria> C;
+    std::vector<Archivo> archivos;
+    std::vector<std::string> vigilados, fallos;            // vigilados: ficheros y carpetas de los que sale el catalogo
+    std::unordered_map<std::string, int> indice;
+    busca::Indice nombres;
+};
+static void listarIconos(Archivo& a);
+static Uint64 firma(const std::vector<std::string>& vigilados);
 
 static void fallo(const std::string& ruta, int err) {
     fallos.push_back(ruta + ": " + (err ? strerror(err) : "lectura cortada"));
@@ -362,13 +380,14 @@ static Categoria& categoria(std::vector<Categoria>& v, const std::string& id, co
 }
 
 // Lee todo de nuevo en vectores aparte y solo al final los cambia por los que estan en uso.
-// Si alguna lectura fallo y ya habia un catalogo bueno, se conserva el anterior y devuelve false.
-bool cargar(const char* motivo) {
+// Corre en segundo plano. conIconos: consolas cuyas portadas ya estaban listadas; se listan otra vez aqui para
+// que al poner el catalogo nuevo no desaparezcan un momento de la pantalla.
+static void leer(Lectura& lec, const std::set<std::string>& conIconos) {
     Uint32 t0 = SDL_GetTicks();
-    std::vector<Entrada> E;                 // tapan a los globales hasta el cambio final
-    std::vector<Categoria> C;
-    std::vector<Archivo> archivos;
-    std::vector<std::string> vigilados;
+    auto &E = lec.E;                        // tapan a los globales
+    auto &C = lec.C;
+    auto &archivos = lec.archivos;
+    auto &vigilados = lec.vigilados;
     fallos.clear();
     std::vector<Registro> regs;
     for (const char* f : {"/usr/share/puppy/apps.puppy", "/home/player/apps.puppy"}) {
@@ -617,40 +636,107 @@ bool cargar(const char* motivo) {
             if (!c.ents.empty()) C.push_back(c);
     }
 
-    int ms = (int)(SDL_GetTicks() - t0);
-    bool hayBueno = gen > 0;
-    errores = fallos;
-    if (!fallos.empty() && hayBueno) {
-        fprintf(stderr, "BIBLIOTECA motivo=%s FALLO de lectura (%d), se conserva la lista anterior: %s\n",
-                motivo, (int)fallos.size(), fallos[0].c_str());
-        return false;
-    }
     ponerArte(E);
-    cat::E.swap(E);
-    cat::C.swap(C);
-    cat::archivos.swap(archivos);
-    cat::vigilados.swap(vigilados);
-    total = cuenta;
-    ++gen;
-    completa = errores.empty();
-    ultimaCargaMs = ms;
-    firmaCargada = firma();
-    fprintf(stderr, "BIBLIOTECA motivo=%s gen=%u ms=%d %s\n", motivo, gen, ms, resumen().c_str());
-    return fallos.empty();
+    lec.fallos = fallos;
+    lec.total = cuenta;
+    lec.firma = firma(vigilados);
+    lec.ms = (int)(SDL_GetTicks() - t0);
+    lec.indice.reserve(E.size());
+    for (size_t i = 0; i < E.size(); ++i) lec.indice.emplace(E[i].clave(), (int)i);
+    busca::construir(E, C, lec.nombres);
+    for (auto& a : archivos) if (conIconos.count(a.nombre)) listarIconos(a);
 }
 
 // Huella barata del origen del catalogo: un stat por fichero o carpeta vigilados. Cambia si se anade,
 // borra o renombra algo en ellas, o si aparece o desaparece una carpeta entera (tarjeta TF-2).
-Uint64 firma() {
+// Sin el numero de inodo: en FAT lo inventa el nucleo cada vez que vuelve a cargar la entrada, asi que
+// cambiaria solo, con la memoria justa, y se releeria la tarjeta entera sin motivo.
+static Uint64 firma(const std::vector<std::string>& vigilados) {
     Uint64 h = 1469598103934665603ull;
     auto mete = [&h](Uint64 v) { for (int i = 0; i < 8; ++i) { h ^= (v >> (i * 8)) & 0xFF; h *= 1099511628211ull; } };
     for (auto& r : vigilados) {
         struct stat st;
         if (stat(r.c_str(), &st) != 0) { mete(0xDEAD0000u + (Uint64)errno); continue; }
-        mete((Uint64)st.st_dev); mete((Uint64)st.st_ino); mete((Uint64)st.st_mtim.tv_sec); mete((Uint64)st.st_mtim.tv_nsec);
-        mete(S_ISDIR(st.st_mode) ? (Uint64)st.st_nlink : (Uint64)st.st_size);
+        mete((Uint64)st.st_dev); mete((Uint64)st.st_mtim.tv_sec); mete((Uint64)st.st_mtim.tv_nsec); mete((Uint64)st.st_size);
+        if (S_ISDIR(st.st_mode)) mete((Uint64)st.st_nlink);
     }
     return h;
+}
+
+// ------------------------------------------------------ revisar la tarjeta ---
+struct Orden { std::string motivo; bool forzar = false; int avisar = 0; };
+static std::shared_ptr<const std::vector<std::string>> vigiladosEnUso = std::make_shared<std::vector<std::string>>();
+static Uint64 firmaEnUso = 0;
+static bool enMarcha = false, repetir = false;      // solo del hilo principal
+static Orden despues;
+static std::mutex mxLec;
+static Lectura* terminada = nullptr;
+static std::atomic<Uint32> leyendoDesde{0};
+
+void pedir(const char* motivo, bool forzar, int avisar) {
+    if (enMarcha) {       // la que esta en marcha pudo empezar antes de este cambio (otro idioma): se repite al acabar
+        if (forzar) { repetir = true; despues = {motivo, true, std::max(avisar, despues.avisar)}; }
+        return;
+    }
+    enMarcha = true;
+    std::set<std::string> conIconos;
+    for (auto& a : archivos) if (a.estadoIconos == Archivo::LISTOS) conIconos.insert(a.nombre);
+    fondo::pedir(fondo::BIBLIOTECA, "leer la biblioteca",
+                 [o = Orden{motivo, forzar, avisar}, conIconos = std::move(conIconos), vig = vigiladosEnUso, antes = firmaEnUso] {
+        Lectura* l = new Lectura;
+        l->motivo = o.motivo; l->avisar = o.avisar;
+        l->cambio = firma(*vig) != antes;
+        if (o.forzar || l->cambio) {
+            leyendoDesde = SDL_GetTicks() | 1;
+            leer(*l, conIconos);
+            l->leida = true;
+            leyendoDesde = 0;
+        }
+        std::lock_guard<std::mutex> g(mxLec);
+        terminada = l;
+    });
+}
+
+bool pedida() { return enMarcha; }
+bool leyendo() { Uint32 d = leyendoDesde; return d && SDL_GetTicks() - d > 250; }
+
+Lectura* recoger() {
+    std::lock_guard<std::mutex> g(mxLec);
+    Lectura* l = terminada;
+    terminada = nullptr;
+    return l;
+}
+
+// Si alguna lectura fallo y ya habia un catalogo bueno, se conserva el anterior.
+Resultado poner(Lectura* l) {
+    Resultado res;
+    res.cambio = l->cambio; res.avisar = l->avisar; res.motivo = l->motivo;
+    enMarcha = false;
+    if (l->leida) {
+        errores = l->fallos;
+        res.bien = errores.empty();
+        if (!res.bien && gen > 0) {
+            fprintf(stderr, "BIBLIOTECA motivo=%s FALLO de lectura (%d), se conserva la lista anterior: %s\n",
+                    l->motivo.c_str(), (int)errores.size(), errores[0].c_str());
+        } else {
+            res.puesta = true;
+            E.swap(l->E);
+            C.swap(l->C);
+            archivos.swap(l->archivos);
+            indice.swap(l->indice);
+            busca::poner(l->nombres);
+            vigiladosEnUso = std::make_shared<std::vector<std::string>>(std::move(l->vigilados));
+            total = l->total;
+            ++gen;
+            completa = errores.empty();
+            ultimaCargaMs = l->ms;
+            firmaEnUso = l->firma;
+            fprintf(stderr, "BIBLIOTECA motivo=%s gen=%u ms=%d %s\n", l->motivo.c_str(), gen, l->ms, resumen().c_str());
+        }
+    }
+    fondo::pedir(fondo::BIBLIOTECA, "soltar la lista anterior", [l] { delete l; });      // miles de textos: tampoco es gratis
+    if (repetir) { repetir = false; Orden o = despues; despues = Orden(); pedir(o.motivo.c_str(), o.forzar, o.avisar); }
+    return res;
 }
 
 int totalJuegos() { return total; }
@@ -664,38 +750,61 @@ std::string resumen() {
     return s;
 }
 
+// ---------------------------------------------------- portadas de las ROM ---
+static bool deArchivo(const Entrada& e) { return e.archivo >= 0 && e.archivo < (int)archivos.size(); }
+bool iconoBarato(const Entrada& e) { return e.iconoResuelto || !deArchivo(e) || archivos[e.archivo].estadoIconos == Archivo::LISTOS; }
+bool iconoPendiente(const Entrada& e) { return !iconoBarato(e); }
 
-
-bool iconoBarato(const Entrada& e) {
-    return e.iconoResuelto || e.archivo < 0 || e.archivo >= (int)archivos.size() || archivos[e.archivo].iconosListos;
-}
-
-// El icono de una ROM se busca la primera vez que hace falta, con un solo listado por carpeta.
-const std::string& iconoDe(Entrada& e) {
-    if (e.iconoResuelto) return e.icono;
-    e.iconoResuelto = true;
-    if (e.archivo < 0 || e.archivo >= (int)archivos.size()) return e.icono;
-    Archivo& a = archivos[e.archivo];
-    if (!a.iconosListos) {
-        a.iconosListos = true;
-        // Ademas de las carpetas declaradas, la "icons" de cada carpeta de juegos (tambien las de la TF-2).
-        std::vector<std::string> donde = a.iconDirs;
-        for (auto d : a.dirs) {
-            while (!d.empty() && d.back() == '/') d.pop_back();
-            d += "/icons";
-            bool ya = false;
-            for (auto o : donde) { while (!o.empty() && o.back() == '/') o.pop_back(); ya |= o == d; }
-            if (!ya) donde.push_back(d);
-        }
-        for (auto& dir : donde) {
-            std::string real = sis::raiz(dir);
-            for (auto& f : listar(real, true)) {
-                std::string base, ext;
-                partir(f, base, ext);
-                if (ext == "png" || ext == "jpg" || ext == "jpeg") a.iconos.emplace(base, real + "/" + f);
-            }
+static void listarIconos(Archivo& a) {
+    // Ademas de las carpetas declaradas, la "icons" de cada carpeta de juegos (tambien las de la TF-2).
+    std::vector<std::string> donde = a.iconDirs;
+    for (auto d : a.dirs) {
+        while (!d.empty() && d.back() == '/') d.pop_back();
+        d += "/icons";
+        bool ya = false;
+        for (auto o : donde) { while (!o.empty() && o.back() == '/') o.pop_back(); ya |= o == d; }
+        if (!ya) donde.push_back(d);
+    }
+    for (auto& dir : donde) {
+        std::string real = sis::raiz(dir);
+        for (auto& f : listar(real, true)) {
+            std::string base, ext;
+            partir(f, base, ext);
+            if (ext == "png" || ext == "jpg" || ext == "jpeg") a.iconos.emplace(base, real + "/" + f);
         }
     }
+    a.estadoIconos = Archivo::LISTOS;
+}
+
+struct IconosHechos { unsigned gen; int archivo; Archivo a; };
+static std::vector<IconosHechos> iconosHechos;      // con mxLec
+
+bool recogerIconos() {
+    std::vector<IconosHechos> v;
+    { std::lock_guard<std::mutex> g(mxLec); v.swap(iconosHechos); }
+    bool hubo = false;
+    for (auto& h : v) if (h.gen == gen) { archivos[h.archivo].iconos.swap(h.a.iconos); archivos[h.archivo].estadoIconos = Archivo::LISTOS; hubo = true; }
+    return hubo;
+}
+
+// El icono de una ROM se busca la primera vez que hace falta, con un solo listado por carpeta. Ese listado va
+// en segundo plano (una carpeta de 2700 portadas tarda): mientras llega, no hay icono y queda por resolver.
+const std::string& iconoDe(Entrada& e) {
+    if (e.iconoResuelto) return e.icono;
+    if (!deArchivo(e)) { e.iconoResuelto = true; return e.icono; }
+    Archivo& a = archivos[e.archivo];
+    if (a.estadoIconos == Archivo::SIN_PEDIR) {
+        a.estadoIconos = Archivo::PEDIDOS;
+        Archivo copia;
+        copia.dirs = a.dirs; copia.iconDirs = a.iconDirs;
+        fondo::pedir(fondo::BIBLIOTECA, "listar portadas", [g = gen, i = e.archivo, copia = std::move(copia)]() mutable {
+            listarIconos(copia);
+            std::lock_guard<std::mutex> l(mxLec);
+            iconosHechos.push_back({g, i, std::move(copia)});
+        });
+    }
+    if (a.estadoIconos != Archivo::LISTOS) return e.icono;
+    e.iconoResuelto = true;
     auto it = a.iconos.find(e.nombre);
     if (it != a.iconos.end()) e.icono = it->second;
     return e.icono;
@@ -749,13 +858,6 @@ std::string ordenDe(const Entrada& e) {
 }
 
 int buscar(const std::string& clave) {
-    static std::unordered_map<std::string, int> indice;
-    static unsigned para = 0;
-    if (para != gen) {
-        indice.clear();
-        for (size_t i = 0; i < E.size(); ++i) indice.emplace(E[i].clave(), (int)i);
-        para = gen;
-    }
     auto it = indice.find(clave);
     return it == indice.end() ? -1 : it->second;
 }

@@ -5,6 +5,8 @@
 #include <ctime>
 #include <fcntl.h>
 #include <fstream>
+#include <map>
+#include <mutex>
 #include <sstream>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -13,7 +15,8 @@ namespace estado {
 
 Ajustes aj;
 std::vector<std::string> recientes, favoritos;
-bool falloGuardar = false;
+std::atomic<bool> falloGuardar{false};
+static std::string arranque;             // clave del juego que se abre al encender
 
 // Se guardan mas de los que se ven, porque los juegos de consola van aparte (delante, en su consola) y no
 // deben echar a los ports. El fichero es el de siempre, lo ultimo primero: la 1.6 lee sus 24 primeras lineas.
@@ -34,7 +37,6 @@ static void crearCarpetas(const std::string& ruta) {
 }
 
 static bool escribir(const std::string& ruta, const std::string& datos) {
-    vigia::Paso paso("guardar en la tarjeta");
     std::string tmp = ruta + ".tmp";
     int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd < 0) return false;
@@ -56,12 +58,27 @@ static bool escribir(const std::string& ruta, const std::string& datos) {
     return ok;
 }
 
-static bool guardar(const char* nombre, const std::string& datos) {
-    std::string dir = carpeta();
-    crearCarpetas(dir);
-    bool ok = escribir(dir + "/" + nombre, datos);
-    if (!ok) falloGuardar = true;
-    return ok;
+// Un fsync en una SD lenta pasa de medio segundo: se escribe en segundo plano. Si un fichero cambia otra vez
+// antes de llegarle el turno, solo se escribe la ultima version. Sin datos, el fichero se borra.
+static std::mutex mxPend;
+static std::map<std::string, std::string> pendientes;
+
+static void guardar(const std::string& ruta, const std::string& datos) {
+    std::lock_guard<std::mutex> l(mxPend);
+    bool encargado = pendientes.count(ruta) > 0;
+    pendientes[ruta] = datos;
+    if (encargado) return;
+    fondo::pedir(fondo::TARJETA, "guardar en la tarjeta", [ruta] {
+        std::string datos;
+        {
+            std::lock_guard<std::mutex> l(mxPend);
+            datos = std::move(pendientes[ruta]);
+            pendientes.erase(ruta);
+        }
+        crearCarpetas(ruta.substr(0, ruta.rfind('/')));
+        bool ok = datos.empty() ? unlink(ruta.c_str()) == 0 || errno == ENOENT : escribir(ruta, datos);
+        if (!ok) falloGuardar = true;
+    });
 }
 
 static std::vector<std::string> leerLineas(const std::string& ruta) {
@@ -96,26 +113,26 @@ void cargar() {
     recientes = leerLineas(dir + "/recientes.txt");
     favoritos = leerLineas(dir + "/favoritos.txt");
     if (recientes.size() > MAX_RECIENTES) recientes.resize(MAX_RECIENTES);
+    // Arranque automatico: mismo fichero y formato que usa Puppy: "# categoria<TAB>nombre", igual que Entrada::clave().
+    auto l = leerLineas(sis::raiz("/home/player/autolaunch"));
+    arranque = !l.empty() && l[0].compare(0, 2, "# ") == 0 ? l[0].substr(2) : "";
 }
 
-bool guardarAjustes() {
-    falloGuardar = false;
+void guardarAjustes() {
     std::ostringstream o;
     if (aj.idioma >= 0) o << "idioma=" << kIdiomas[aj.idioma].id << "\n";
     o << "interfaz=" << aj.interfaz << "\nsw_oscuro=" << (aj.swOscuro ? 1 : 0)
       << "\nps_color=" << aj.psColor << "\nanimado=" << (aj.animado ? 1 : 0)
       << "\ninicio=" << (aj.inicioRecientes ? "recientes" : "biblioteca")
       << "\nsonido=" << aj.sonido << "\nfps=" << (aj.verFps ? 1 : 0) << "\n";
-    return guardar("ajustes.ini", o.str());
+    guardar(carpeta() + "/ajustes.ini", o.str());
 }
 
-bool guardarListas() {
-    falloGuardar = false;
-    std::string r, f;
-    for (auto& s : recientes) r += s + "\n";
-    for (auto& s : favoritos) f += s + "\n";
-    bool a = guardar("recientes.txt", r), b = guardar("favoritos.txt", f);
-    return a && b;
+// Solo se escribe la lista que cambio.
+static void guardarLista(const char* nombre, const std::vector<std::string>& lista) {
+    std::string t;
+    for (auto& s : lista) t += s + "\n";
+    guardar(carpeta() + "/" + nombre, t.empty() ? "\n" : t);
 }
 
 bool esFavorito(const std::string& clave) {
@@ -125,7 +142,7 @@ bool esFavorito(const std::string& clave) {
 void alternarFavorito(const std::string& clave) {
     auto it = std::find(favoritos.begin(), favoritos.end(), clave);
     if (it != favoritos.end()) favoritos.erase(it); else favoritos.push_back(clave);
-    guardarListas();
+    guardarLista("favoritos.txt", favoritos);
     aplicarListas();
 }
 
@@ -134,7 +151,7 @@ void anotarReciente(const std::string& clave) {
     if (it != recientes.end()) recientes.erase(it);
     recientes.insert(recientes.begin(), clave);
     if (recientes.size() > MAX_RECIENTES) recientes.resize(MAX_RECIENTES);
-    guardarListas();
+    guardarLista("recientes.txt", recientes);
     aplicarListas();
 }
 
@@ -182,9 +199,8 @@ void aplicarListas() {
 
 // Constancia en la tarjeta de lo que la interfaz encontro, para poder revisar despues por que faltaba
 // algo. Solo se escribe cuando el resumen cambia respecto a la ultima linea, y se guardan 40 lineas.
-void anotarBiblioteca(const char* motivo) {
+static void anotarResumen(const std::string& motivo, const std::string& resumen, int ms) {
     std::string ruta = carpeta() + "/biblioteca.log";
-    std::string resumen = cat::resumen();
     auto lineas = leerLineas(ruta);
     if (!lineas.empty()) {
         size_t p = lineas.back().find(" total=");
@@ -195,12 +211,18 @@ void anotarBiblioteca(const char* motivo) {
     struct tm tmv;
     localtime_r(&t, &tmv);
     strftime(fecha, sizeof fecha, "%Y-%m-%d %H:%M:%S", &tmv);
-    lineas.push_back(std::string(fecha) + " v" INTERFAZ_VERSION " " + motivo + " " + std::to_string(cat::ultimaCargaMs) + "ms " + resumen);
+    lineas.push_back(std::string(fecha) + " v" INTERFAZ_VERSION " " + motivo + " " + std::to_string(ms) + "ms " + resumen);
     if (lineas.size() > 40) lineas.erase(lineas.begin(), lineas.end() - 40);
     std::string datos;
     for (auto& l : lineas) datos += l + "\n";
     crearCarpetas(carpeta());
     escribir(ruta, datos);      // si la tarjeta esta llena o protegida, simplemente no queda constancia
+}
+
+void anotarBiblioteca(const std::string& motivo) {
+    std::string resumen = cat::resumen();
+    int ms = cat::ultimaCargaMs;
+    fondo::pedir(fondo::TARJETA, "anotar la biblioteca", [=] { anotarResumen(motivo, resumen, ms); });
 }
 
 // La posicion del cursor vive en memoria (tmpfs): sobrevive a abrir un juego, no a apagar.
@@ -210,7 +232,7 @@ void guardarPosicion(const Posicion& p) {
     if (p.recientes) t += "recientes=1\n";
     if (!p.vieneDe.empty()) t += "viene=" + p.vieneDe + "\n";
     if (p.buscando) t += "busca=" + p.busca + "\nhallado=" + p.hallado + "\n";
-    escribir(temporal("interfaz_posicion"), t);
+    std::ofstream(temporal("interfaz_posicion")) << t;
 }
 
 bool leerPosicion(Posicion& p) {
@@ -229,19 +251,11 @@ bool leerPosicion(Posicion& p) {
     return true;
 }
 
-// Arranque automatico: mismo fichero y formato que usa Puppy (/home/player/autolaunch).
-std::string leerArranque() {
-    std::ifstream in(sis::raiz("/home/player/autolaunch"));
-    std::string l;
-    if (!in || !std::getline(in, l) || l.compare(0, 2, "# ") != 0) return "";
-    return l.substr(2);   // "categoria<TAB>nombre", igual que Entrada::clave()
-}
+const std::string& leerArranque() { return arranque; }
 
 void ponerArranque(const Entrada* e) {
-    std::string ruta = sis::raiz("/home/player/autolaunch");
-    falloGuardar = false;
-    if (!e) { if (unlink(ruta.c_str()) != 0 && errno != ENOENT) falloGuardar = true; return; }
-    if (!escribir(ruta, "# " + e->clave() + "\n" + cat::ordenDe(*e) + "\n")) falloGuardar = true;
+    arranque = e ? e->clave() : "";
+    guardar(sis::raiz("/home/player/autolaunch"), e ? "# " + arranque + "\n" + cat::ordenDe(*e) + "\n" : "");
 }
 
 }  // namespace estado

@@ -2,10 +2,12 @@
 // Se usan los mismos mecanismos que ya trae goodluckOS (appctl, doas, amixer, sysfs).
 #include "base.h"
 #include <cstdio>
+#include <cerrno>
 #include <cstring>
 #include <ctime>
 #include <dirent.h>
 #include <fstream>
+#include <unistd.h>
 
 namespace sis {
 
@@ -19,8 +21,12 @@ static bool leerEntero(const std::string& ruta, int* v) {
     return (bool)(in >> *v);
 }
 
-int bateria(bool* cargando) {
-    if (cargando) *cargando = false;
+static std::atomic<int> batActual{-1}, volActual{-1}, volQuiere{-1};
+static std::atomic<bool> batCarga{false}, batPedida{false}, volPedido{false}, hayNovedad{false};
+static std::atomic<Apertura> comoVa{AP_NADA};
+
+static int leerBateria(bool* cargando) {
+    *cargando = false;
     std::string base = raiz("/sys/class/power_supply");
     DIR* d = opendir(base.c_str());
     if (!d) return -1;
@@ -36,12 +42,25 @@ int bateria(bool* cargando) {
         nivel = std::clamp(cap, 0, 100);
         std::ifstream est(dir + "/status");
         std::string s;
-        if (cargando && (est >> s)) *cargando = s == "Charging" || s == "Full";
+        if (est >> s) *cargando = s == "Charging" || s == "Full";
         break;
     }
     closedir(d);
     return nivel;
 }
+
+void pedirBateria() {
+    if (batPedida.exchange(true)) return;
+    fondo::pedir(fondo::SISTEMA, "leer la bateria", [] {
+        bool carga = false;
+        int n = leerBateria(&carga);
+        if (batActual.exchange(n) != n) hayNovedad = true;
+        if (batCarga.exchange(carga) != carga) hayNovedad = true;
+        batPedida = false;
+    });
+}
+int bateria(bool* cargando) { *cargando = batCarga; return batActual; }
+bool novedad() { return hayNovedad.exchange(false); }
 
 std::string hora() {
     time_t t = time(nullptr);
@@ -79,8 +98,7 @@ void ponerBrillo(int valor) {
 }
 
 // Igual que volstep.sh, la orden de las teclas de volumen: control "Headphone" de la tarjeta 0.
-int volumen() {
-    vigia::Paso paso("leer el volumen (amixer)");
+static int leerVolumen() {
     FILE* p = popen("amixer -c 0 sget Headphone 2>/dev/null", "r");
     if (!p) return -1;
     char linea[256];
@@ -94,13 +112,29 @@ int volumen() {
     return v;
 }
 
-void ponerVolumen(int v) {
-    vigia::Paso paso("cambiar el volumen (amixer)");
+static void escribirVolumen(int v) {
     char orden[128];
     v = std::clamp(v, 0, 100);
     if (v == 0) snprintf(orden, sizeof orden, "amixer -q -c 0 sset Headphone 0%% mute >/dev/null 2>&1");
     else snprintf(orden, sizeof orden, "amixer -q -c 0 sset Headphone %d%% unmute >/dev/null 2>&1", v);
     if (system(orden) != 0) SDL_Log("interfaz: amixer no pudo cambiar el volumen");
+}
+
+int volumen() { return volActual; }
+
+void pedirVolumen() {
+    fondo::pedir(fondo::SISTEMA, "leer el volumen (amixer)", [] {
+        int v = leerVolumen();
+        if (volPedido) return;               // mientras tanto se cambio desde el menu: vale lo ultimo elegido
+        if (volActual.exchange(v) != v) hayNovedad = true;
+    });
+}
+
+// Con la cruceta mantenida llegan muchos cambios seguidos: se aplica solo el ultimo.
+void ponerVolumen(int v) {
+    volActual = volQuiere = std::clamp(v, 0, 100);
+    if (volPedido.exchange(true)) return;
+    fondo::pedir(fondo::SISTEMA, "cambiar el volumen (amixer)", [] { volPedido = false; escribirVolumen(volQuiere); });
 }
 
 bool comoApp() { return SDL_getenv("INTERFAZ_APP") != nullptr; }
@@ -113,21 +147,45 @@ static std::string comillas(const std::string& s) {
 
 // Pide a appd que abra el juego, exactamente como Puppy. appd mata a continuacion al lanzador
 // para dejarle toda la memoria al juego, y lo vuelve a arrancar cuando el juego termina.
-bool lanzar(const Entrada& e) {
+static bool pedirApp(const std::string& orden) { return system(orden.c_str()) == 0; }
+
+Apertura apertura() { return comoVa; }
+
+void comprobar(const std::string& ruta) {
+    comoVa = ruta.empty() ? AP_EXISTE : AP_ESPERA;
+    if (ruta.empty()) return;
+    fondo::pedir(fondo::SISTEMA, "comprobar que el juego sigue en la tarjeta", [ruta] {
+        comoVa = access(ruta.c_str(), F_OK) != 0 && (errno == ENOENT || errno == ENOTDIR) ? AP_FALTA : AP_EXISTE;
+    });
+}
+
+void lanzar(const Entrada& e) {
     const char* lanzador = SDL_getenv("INTERFAZ_LANZADOR");
     std::string orden = std::string(lanzador ? lanzador : "doas appctl launch-application") + " " + comillas(cat::ordenDe(e));
     if (e.terminal) orden += " 1";
-    return system(orden.c_str()) == 0;
+    comoVa = AP_ESPERA;
+    fondo::pedir(fondo::SISTEMA, "pedir a appd que abra el juego", [orden] {
+        fondo::esperar(fondo::TARJETA, 4000);      // que recientes.txt llegue a la tarjeta antes de que appd cierre el menu
+        sonido::soltar();                          // el juego necesita el dispositivo de sonido libre
+        comoVa = pedirApp(orden) ? AP_ABIERTO : AP_FALLO;
+    });
+}
+
+static void energia(const char* que, const std::string& orden) {
+    fondo::pedir(fondo::SISTEMA, que, [=] {
+        fondo::esperar(fondo::TARJETA, 5000);
+        if (system(orden.c_str()) != 0) SDL_Log("interfaz: no se pudo: %s", que);
+    });
 }
 
 void apagar() {
     const char* o = SDL_getenv("INTERFAZ_APAGAR");
-    if (system(o ? o : "doas /sbin/poweroff") != 0) SDL_Log("interfaz: no se pudo apagar");
+    energia("apagar", o ? o : "doas /sbin/poweroff");
 }
 
 void reiniciar() {
     const char* o = SDL_getenv("INTERFAZ_REINICIAR");
-    if (system(o ? o : "doas /sbin/reboot") != 0) SDL_Log("interfaz: no se pudo reiniciar");
+    energia("reiniciar", o ? o : "doas /sbin/reboot");
 }
 
 }  // namespace sis

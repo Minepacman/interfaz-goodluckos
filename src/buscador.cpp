@@ -11,11 +11,7 @@ using namespace graf;
 
 namespace busca {
 
-struct Dato { Uint32 ini; Uint16 largo; int e; };
-static std::string nombres;              // todos los nombres normalizados, uno detras de otro
-static std::vector<Dato> datos;          // en orden alfabetico
-static std::vector<Uint16> catDe;        // de cada entrada, su categoria
-static unsigned para = 0;
+static Indice uso;                       // el del catalogo en uso; se construye en segundo plano al leerlo
 
 // Letra sin acento de U+00C0 a U+017F. Las que valen por dos letras van aparte.
 static const char kLatin[] =
@@ -66,37 +62,39 @@ std::string normaliza(const std::string& s) {
     return out;
 }
 
-void preparar() {
-    if (para == cat::gen) return;
-    para = cat::gen;
+void poner(Indice& nuevo) { std::swap(uso, nuevo); }
+
+void construir(const std::vector<Entrada>& E, const std::vector<Categoria>& C, Indice& out) {
     Uint32 t0 = SDL_GetTicks();
-    nombres.clear(); datos.clear();
-    catDe.assign(cat::E.size(), 0);
+    auto &nombres = out.nombres;
+    auto &datos = out.datos;
+    auto &catDe = out.catDe;
+    catDe.assign(E.size(), 0);
     std::vector<int> quienes;
-    quienes.reserve(cat::E.size());
-    for (size_t ci = cat::TODO + 1; ci < cat::C.size(); ++ci) {
-        const Categoria& c = cat::C[ci];
+    quienes.reserve(E.size());
+    for (size_t ci = cat::TODO + 1; ci < C.size(); ++ci) {
+        const Categoria& c = C[ci];
         if (c.id == "consolas" || c.id == "sistema") continue;
         for (size_t k = (size_t)c.recientes; k < c.ents.size(); ++k) { catDe[c.ents[k]] = (Uint16)ci; quienes.push_back(c.ents[k]); }
     }
     datos.reserve(quienes.size());
     nombres.reserve(quienes.size() * 28);
     for (int e : quienes) {
-        std::string n = normaliza(cat::E[e].visible);
-        if (n.empty()) n = normaliza(cat::E[e].nombre);
+        std::string n = normaliza(E[e].visible);
+        if (n.empty()) n = normaliza(E[e].nombre);
         if (n.size() > 400) n.resize(400);
         datos.push_back({(Uint32)nombres.size(), (Uint16)n.size(), e});
         nombres += n;
     }
-    auto de = [](const Dato& d) { return std::string_view(nombres.data() + d.ini, d.largo); };
+    auto de = [&nombres](const Dato& d) { return std::string_view(nombres.data() + d.ini, d.largo); };
     std::stable_sort(datos.begin(), datos.end(), [&](const Dato& l, const Dato& r) { return de(l) < de(r); });
     // Un juego que sale en dos consolas (el mismo fichero) aparece una vez: sus copias han quedado cerca.
     std::vector<Dato> unicos;
     unicos.reserve(datos.size());
     for (auto& d : datos) {
         bool ya = false;
-        const std::string& ruta = cat::E[d.e].ruta;
-        for (size_t k = unicos.size(); !ya && !ruta.empty() && k-- > 0 && de(unicos[k]) == de(d);) ya = cat::E[unicos[k].e].ruta == ruta;
+        const std::string& ruta = E[d.e].ruta;
+        for (size_t k = unicos.size(); !ya && !ruta.empty() && k-- > 0 && de(unicos[k]) == de(d);) ya = E[unicos[k].e].ruta == ruta;
         if (!ya) unicos.push_back(d);
     }
     datos.swap(unicos);
@@ -116,7 +114,7 @@ static bool casa(const char* p, const char* fin, const char* q, const char* finQ
 
 void consultar(const std::string& texto, std::vector<int>& salida) {
     salida.clear();
-    preparar();
+    const std::string& nombres = uso.nombres;
     std::string q = normaliza(texto), junta;
     std::vector<std::string> palabras;
     for (size_t i = 0; i < q.size();) {
@@ -129,7 +127,7 @@ void consultar(const std::string& texto, std::vector<int>& salida) {
     // 0 el nombre empieza asi; 1 una palabra empieza asi; 2 estan todas las palabras, en otro orden; 3 dentro
     // de una palabra. Con una sola letra, esto ultimo saldria en casi todo y no ayuda.
     std::vector<int> grupo[4];
-    for (auto& d : datos) {
+    for (auto& d : uso.datos) {
         const char *p = nombres.data() + d.ini, *fin = p + d.largo;
         int g = 4;
         bool inicio = true;
@@ -156,7 +154,7 @@ void consultar(const std::string& texto, std::vector<int>& salida) {
     for (auto& g : grupo) salida.insert(salida.end(), g.begin(), g.end());
 }
 
-std::string sistemaDe(int e) { return e >= 0 && e < (int)catDe.size() && catDe[e] < cat::C.size() ? cat::C[catDe[e]].nombre : ""; }
+std::string sistemaDe(int e) { return e >= 0 && e < (int)uso.catDe.size() && uso.catDe[e] < cat::C.size() ? cat::C[uso.catDe[e]].nombre : ""; }
 
 }  // namespace busca
 
@@ -194,7 +192,6 @@ void buscaAbrir(App& a) {
     a.busSel = a.busPrimera = 0;
     a.busFila = 1; a.busCol = 0;
     a.busLista = false;
-    busca::preparar();
     a.busGen = cat::gen;
     a.capa = CAPA_BUSCAR;
     a.sucio = true;
@@ -283,7 +280,7 @@ static std::string pieDe(int i) {
     return s + "  ·  " + cola;
 }
 
-static void fila(App& a, const Paleta& p, int i, float y, bool sel, bool& listada) {
+static void fila(App& a, const Paleta& p, int i, float y, bool sel) {
     Entrada& e = cat::E[i];
     const float X = 24, W = 584;
     if (sel) {
@@ -291,14 +288,13 @@ static void fila(App& a, const Paleta& p, int i, float y, bool sel, bool& listad
         else { rrect(X, y + 1, W, FH - 2, 6, p.panel); rborde(X - 1, y, W + 2, FH, 7, 3, p.resalte); }
     }
     bool cargando = false;
-    // Saber que portadas hay en una carpeta grande cuesta: se espera a que se deje de escribir, y de una en una.
-    if (!cat::iconoBarato(e) && (listada || ahora - a.busToque < 250)) {
+    // Saber que portadas hay en una carpeta grande cuesta: se espera a que se deje de escribir para pedirlo.
+    if (!cat::iconoBarato(e) && ahora - a.busToque < 250) {
         Entrada t = e;
         t.iconoResuelto = true;
         dibPortada(t, 38, y + 4, 45, 34, false, 1);
         cargando = true;
     } else {
-        listada |= !cat::iconoBarato(e);
         dibPortada(e, 38, y + 4, 45, 34, false, 1, &cargando);
     }
     if (cargando) a.animando = true;
@@ -343,9 +339,8 @@ void buscaDibujar(App& a) {
         texto(vacio ? TR("Busca en todos tus juegos y apps") : TR("No hay ningún juego con ese nombre"), ANCHO / 2, 174, 18, p.tenue, CENTRO, 580);
         if (vacio) texto(cuantosJuegos(cat::totalJuegos()), ANCHO / 2, 202, 14, p.tenue, CENTRO);
     }
-    bool listada = false;
     for (int k = 0; k < FILAS && a.busPrimera + k < n; ++k)
-        fila(a, p, a.hallados[a.busPrimera + k], FY + k * FH, a.busLista && a.busPrimera + k == a.busSel, listada);
+        fila(a, p, a.hallados[a.busPrimera + k], FY + k * FH, a.busLista && a.busPrimera + k == a.busSel);
     if (n > FILAS) {
         float alto = FILAS * FH - 8, th = std::max(20.f, alto * FILAS / n), ty = FY + 4 + (alto - th) * a.busPrimera / (float)(n - FILAS);
         rrect(618, FY + 4, 4, alto, 2, conAlfa(p.texto, .12f));

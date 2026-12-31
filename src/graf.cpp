@@ -7,8 +7,12 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <fcntl.h>
 #include <mutex>
+#include <sys/mman.h>
+#include <sys/stat.h>
 #include <thread>
+#include <unistd.h>
 #include <unordered_map>
 
 namespace graf {
@@ -28,7 +32,7 @@ static SDL_Texture* texAlfa(int w, int h, const std::vector<float>& alfa) {
     std::vector<Uint8> px((size_t)w * h * 4);
     for (int i = 0; i < w * h; ++i) {
         px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = 255;
-        px[i * 4 + 3] = (Uint8)std::lround(255 * std::clamp(alfa[i], 0.f, 1.f));
+        px[i * 4 + 3] = (Uint8)(255 * std::clamp(alfa[i], 0.f, 1.f) + .5f);
     }
     SDL_Texture* t = SDL_CreateTexture(R, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, w, h);
     if (!t) return nullptr;
@@ -79,14 +83,14 @@ static Nueve& nueve(int tipo, int r, int p) {
     int lado = 2 * n.c + 4;
     float mitad = lado / 2.f, h = mitad - n.pad;
     std::vector<float> a((size_t)lado * lado);
-    for (int y = 0; y < lado; ++y)
-        for (int x = 0; x < lado; ++x) {
+    for (int y = 0; y < lado / 2; ++y)            // es simetrica: basta con calcular un cuarto
+        for (int x = 0; x < lado / 2; ++x) {
             float d = sdCaja(x + .5f - mitad, y + .5f - mitad, h, h, (float)r);
             float v;
             if (tipo == 0) v = .5f - d;                                   // relleno
             else if (tipo == 1) v = .5f - (std::fabs(d + p / 2.f) - p / 2.f);  // borde interior
             else { v = std::clamp(1.f - std::fabs(d) / p, 0.f, 1.f); v *= v; } // resplandor
-            a[(size_t)y * lado + x] = v;
+            for (int j : {y, lado - 1 - y}) for (int i : {x, lado - 1 - x}) a[(size_t)j * lado + i] = v;
         }
     n.t = texAlfa(lado, lado, a);
     return nueves[clave] = n;
@@ -161,18 +165,22 @@ float sdPoli(float x, float y, const float* p, int n) { return poli(x, y, p, n);
 static inline float uni(float a, float b) { return std::min(a, b); }
 static inline float menos(float a, float b) { return std::max(a, -b); }
 
+// Coseno y seno de k * 45 grados, para los dibujos con ocho puntas.
+static const float kOcho[8][2] = {{1, 0}, {.70710678f, .70710678f}, {0, 1}, {-.70710678f, .70710678f}, {-1, 0}, {-.70710678f, -.70710678f}, {0, -1}, {.70710678f, -.70710678f}};
+
 static float sdIcono(int id, float x, float y) {
-    const float PI = 3.14159265f;
+    static constexpr float PI = 3.14159265f;
     switch (id) {
     case I_RELOJ:
         return uni(std::fabs(cir(x, y, 0, 0, .74f)) - .09f, uni(seg(x, y, 0, 0, 0, -.42f, .08f), seg(x, y, 0, 0, .3f, .17f, .08f)));
     case I_ESTRELLA: {
-        float p[20];
-        for (int k = 0; k < 10; ++k) {
-            float an = -PI / 2 + k * PI / 5, r = k % 2 ? .37f : .84f;
-            p[k * 2] = std::cos(an) * r; p[k * 2 + 1] = std::sin(an) * r + .04f;
-        }
-        return poli(x, y, p, 10) - .07f;
+        static const struct Puntas { float p[20]; Puntas() {
+            for (int k = 0; k < 10; ++k) {
+                float an = -PI / 2 + k * PI / 5, r = k % 2 ? .37f : .84f;
+                p[k * 2] = std::cos(an) * r; p[k * 2 + 1] = std::sin(an) * r + .04f;
+            }
+        } } e;
+        return poli(x, y, e.p, 10) - .07f;
     }
     case I_MANDO: {
         float cuerpo = uni(caja(x, y, 0, -.08f, .92f, .4f, .38f), uni(cir(x, y, -.6f, .22f, .34f), cir(x, y, .6f, .22f, .34f)));
@@ -202,7 +210,7 @@ static float sdIcono(int id, float x, float y) {
     case I_ENGRANAJE: {
         float d = cir(x, y, 0, 0, .6f);
         for (int k = 0; k < 8; ++k) {
-            float an = k * PI / 4, c = std::cos(an), s = std::sin(an);
+            float c = kOcho[k][0], s = kOcho[k][1];
             d = uni(d, caja(x * c + y * s, -x * s + y * c, 0, -.7f, .15f, .18f, .04f));
         }
         return menos(d, cir(x, y, 0, 0, .26f));
@@ -224,7 +232,7 @@ static float sdIcono(int id, float x, float y) {
     case I_SOL: {
         float d = cir(x, y, 0, 0, .36f);
         for (int k = 0; k < 8; ++k) {
-            float an = k * PI / 4, c = std::cos(an), s = std::sin(an);
+            float c = kOcho[k][0], s = kOcho[k][1];
             d = uni(d, seg(x * c + y * s, -x * s + y * c, 0, -.58f, 0, -.84f, .07f));
         }
         return d;
@@ -268,7 +276,7 @@ static std::unordered_map<Uint32, SDL_Texture*> iconos;
 
 void icono(Icono id, float cx, float cy, float tam, Color c) {
     if (!c.a || tam < 2) return;
-    int lado = std::max(8, ((int)std::ceil(tam) + 7) / 8 * 8);   // pocos tamanos: se reduce al dibujar
+    int lado = std::clamp(((int)std::ceil(tam) + 7) / 8 * 8, 8, 72);   // pocos tamanos: se reduce o estira al dibujar
     Uint32 clave = (Uint32)id << 16 | (Uint32)lado;
     auto it = iconos.find(clave);
     if (it == iconos.end()) {
@@ -277,7 +285,9 @@ void icono(Icono id, float cx, float cy, float tam, Color c) {
         static const float off[4][2] = {{.25f, .25f}, {.75f, .25f}, {.25f, .75f}, {.75f, .75f}};
         for (int y = 0; y < lado; ++y)
             for (int x = 0; x < lado; ++x) {
-                float v = 0;
+                // Lejos del borde el pixel es todo dentro o todo fuera; solo en el borde se toman cuatro muestras.
+                float v = 0, dc = sdIcono(id, (x + .5f) / esc - 1, (y + .5f) / esc - 1) * esc;
+                if (std::fabs(dc) > 1.5f) { a[(size_t)y * lado + x] = dc < 0 ? 1.f : 0.f; continue; }
                 for (auto& o : off) {
                     float d = sdIcono(id, (x + o[0]) / esc - 1, (y + o[1]) / esc - 1) * esc;
                     v += std::clamp(.5f - d, 0.f, 1.f);
@@ -293,7 +303,23 @@ void icono(Icono id, float cx, float cy, float tam, Color c) {
 }
 
 // --------------------------------------------------------------- texto ---
-static std::string rutaFuente, rutaRespaldo;
+// Las fuentes se leen de memoria (mmap): SDL_ttf va a buscar cada letra nueva al fichero mientras se dibuja.
+struct Fuente { std::string ruta; const void* p = nullptr; size_t n = 0; };
+static Fuente fuentePropia, fuenteRespaldo;
+
+static bool mapear(Fuente& f, const std::string& ruta) {
+    int fd = open(ruta.c_str(), O_RDONLY);
+    if (fd < 0) return false;
+    struct stat st;
+    void* p = fstat(fd, &st) == 0 && st.st_size > 0 ? mmap(nullptr, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0) : MAP_FAILED;
+    close(fd);
+    if (p == MAP_FAILED) return false;
+    TTF_Font* prueba = TTF_OpenFontRW(SDL_RWFromConstMem(p, (int)st.st_size), 1, 16);
+    if (!prueba) { munmap(p, (size_t)st.st_size); return false; }
+    TTF_CloseFont(prueba);
+    f.ruta = ruta; f.p = p; f.n = (size_t)st.st_size;
+    return true;
+}
 static std::unordered_map<int, TTF_Font*> fuentes;
 
 static TTF_Font* abrirFuente(int px, bool negrita, bool respaldo) {
@@ -304,8 +330,10 @@ static TTF_Font* abrirFuente(int px, bool negrita, bool respaldo) {
     // La de respaldo es una fuente variable y su grosor de partida es el mas fino, que a este tamano casi
     // no se lee: se pide la variante Medium (5) o Bold (7), que van en los 16 bits altos del indice.
     bool variante = false;
-    if (respaldo && (f = TTF_OpenFontIndex(rutaRespaldo.c_str(), px, (long)(negrita ? 7 : 5) << 16))) variante = true;
-    if (!f) f = TTF_OpenFont((respaldo ? rutaRespaldo : rutaFuente).c_str(), px);
+    const Fuente& de = respaldo ? fuenteRespaldo : fuentePropia;
+    auto abre = [&](long cual) { return TTF_OpenFontIndexRW(SDL_RWFromConstMem(de.p, (int)de.n), 1, px, cual); };
+    if (respaldo && (f = abre((long)(negrita ? 7 : 5) << 16))) variante = true;
+    if (!f) f = abre(0);
     if (f) {
         TTF_SetFontHinting(f, TTF_HINTING_LIGHT);
         if (negrita && !variante) TTF_SetFontStyle(f, TTF_STYLE_BOLD);
@@ -319,7 +347,7 @@ static TTF_Font* fuente(int px, bool negrita) { return abrirFuente(px, negrita, 
 // si al texto le falta algun caracter en la principal.
 static TTF_Font* fuentePara(const std::string& s, int px, bool negrita) {
     TTF_Font* f = fuente(px, negrita);
-    if (!f || rutaRespaldo.empty()) return f;
+    if (!f || !fuenteRespaldo.p) return f;
     bool ascii = true;
     for (unsigned char c : s) if (c >= 0x80) { ascii = false; break; }
     if (ascii) return f;
@@ -674,15 +702,15 @@ bool iniciar(SDL_Renderer* r) {
     if (const char* e = SDL_getenv("INTERFAZ_FUENTE")) candidatas.push_back(e);
     for (const char* f : {"Inter_24pt-Medium.ttf", "NotoSans.ttf", "work-sans.ttf"})
         candidatas.push_back(sis::raiz(std::string("/usr/share/fonts/") + f));
-    for (auto& c : candidatas) {
-        if (TTF_Font* f = TTF_OpenFont(c.c_str(), 16)) { TTF_CloseFont(f); rutaFuente = c; break; }
-    }
-    if (rutaFuente.empty()) { SDL_Log("interfaz: no hay ninguna fuente en /usr/share/fonts"); return false; }
+    for (auto& c : candidatas) if (mapear(fuentePropia, c)) break;
+    if (!fuentePropia.p) { SDL_Log("interfaz: no hay ninguna fuente en /usr/share/fonts"); return false; }
     for (const char* f : {"NotoSansSC.ttf", "NotoSans.ttf"}) {
         std::string c = sis::raiz(std::string("/usr/share/fonts/") + f);
-        if (c == rutaFuente) continue;
-        if (TTF_Font* p = TTF_OpenFont(c.c_str(), 16)) { TTF_CloseFont(p); rutaRespaldo = c; break; }
+        if (c != fuentePropia.ruta && mapear(fuenteRespaldo, c)) break;
     }
+    madvise(const_cast<void*>(fuentePropia.p), fuentePropia.n, MADV_WILLNEED);
+    // La de chino y japones pesa 17 MB: solo se adelanta su lectura si el menu esta en uno de esos idiomas.
+    if (fuenteRespaldo.p && (estado::aj.idioma == 3 || estado::aj.idioma == 4)) madvise(const_cast<void*>(fuenteRespaldo.p), fuenteRespaldo.n, MADV_WILLNEED);
     for (int i = 0; i < 2; ++i) hilos.emplace_back(trabajar);
     return true;
 }

@@ -1,7 +1,5 @@
 // Piezas que comparten los dos estilos: caratulas, barra de estado, pistas de botones y acciones.
 #include "base.h"
-#include <cerrno>
-#include <unistd.h>
 #include <unordered_map>
 
 Entrada* App::actual() {
@@ -52,6 +50,7 @@ static void portada(Entrada& e, float x, float y, float w, float h, bool cubrir,
     std::string ruta = cat::arteDe(e, w, h);
     if (ruta.empty() || arteFallo(ruta)) ruta = cat::iconoDe(e);
     else cubrir = true;                       // las propias ya vienen con la forma del hueco
+    if (cargandoArte && ruta.empty() && cat::iconoPendiente(e)) *cargandoArte = true;      // aun no se sabe si tiene
     if (e.consola >= 0 && (ruta.empty() || arteFallo(ruta))) { dibConsola(e, x, y, w, h, alfa, cargandoArte); return; }
     const Arte* ar = arte(ruta);
     bool pendiente = !ar && !arteFallo(ruta);
@@ -100,6 +99,14 @@ void dibPortada(Entrada& e, float x, float y, float w, float h, bool cubrir, flo
     graf::icono(I_RELOJ, x + 15, y + h - 15, 14, rgb(0xFFFFFF, alfa));
 }
 
+void dibEspera(float cx, float cy, float r, Color c) {
+    int paso = (int)(graf::ahora / 90) % 8;
+    for (int i = 0; i < 8; ++i) {
+        float an = i * 0.7853982f, k = ((i - paso + 7) % 8) / 7.f;
+        graf::circulo(cx + r * std::cos(an), cy + r * std::sin(an), std::max(1.f, r * .24f), conAlfa(c, .15f + .85f * k));
+    }
+}
+
 float dibEstado(const App& a, float xDer, float cy, Color c, int px, bool sinHora) {
     using namespace graf;
     float x = xDer;
@@ -121,6 +128,7 @@ float dibEstado(const App& a, float xDer, float cy, Color c, int px, bool sinHor
         texto("!", x - 9, cy - altoTexto(13) / 2.f, 13, rgb(0x1A1A1A), CENTRO, 0, true);
         x -= 30;
     }
+    if (cat::leyendo()) { dibEspera(x - 9, cy, 7, c); x -= 30; }      // se esta releyendo la tarjeta en segundo plano
     return x;
 }
 
@@ -173,11 +181,9 @@ void dibTecla(float x, float cy, const std::string& t, Color c, Color fondo, flo
     if (ancho) *ancho = w;
 }
 
-// Relee la tarjeta si algo cambio en sus carpetas (o siempre, con forzar) y deja la categoria y el
-// cursor donde estaban: se buscan por identificador y por juego, no por posicion, porque la lista
-// puede haber crecido o encogido.
-bool revisarBiblioteca(App& a, const char* motivo, bool forzar, int avisarNivel) {
-    if (!forzar && cat::errores.empty() && cat::firma() == cat::firmaCargada) return true;
+// Pone en uso la lista recien leida y deja la categoria y el cursor donde estaban: se buscan por
+// identificador y por juego, no por posicion, porque la lista puede haber crecido o encogido.
+cat::Resultado ponerBiblioteca(App& a, cat::Lectura* l) {
     auto& C = cat::C;
     std::string catId = a.cat >= 0 && a.cat < (int)C.size() ? C[a.cat].id : std::string();
     int catPos = a.cat;
@@ -189,14 +195,17 @@ bool revisarBiblioteca(App& a, const char* motivo, bool forzar, int avisarNivel)
     }
     int antes = cat::totalJuegos();
     bool habiaFallo = !cat::errores.empty();
-    unsigned genAntes = cat::gen;
-    bool ok = cat::cargar(motivo);
-    if (cat::gen == genAntes) {      // no se pudo leer: sigue en uso la lista anterior, intacta
+    cat::Resultado res = cat::poner(l);
+    int avisarNivel = res.avisar;
+    bool ok = res.bien;
+    if (!res.puesta && ok) return res;      // nada habia cambiado
+    if (!res.puesta) {               // no se pudo leer: sigue en uso la lista anterior, intacta
         if (avisarNivel == 1 || avisarNivel == 2) avisar(a, cat::completa ? TR("No se pudo leer la tarjeta. Se conserva la lista anterior") : TR("Biblioteca incompleta: no se pudo leer parte de la tarjeta"));
-        return false;
+        a.sucio = true;
+        return res;
     }
     estado::aplicarListas();
-    estado::anotarBiblioteca(motivo);
+    estado::anotarBiblioteca(res.motivo);
     for (auto& c : C) {
         auto it = cursores.find(c.id);
         if (it == cursores.end()) { c.sel = 0; continue; }
@@ -228,7 +237,7 @@ bool revisarBiblioteca(App& a, const char* motivo, bool forzar, int avisarNivel)
         if (ahoraN != antes) t += " (" + std::string(ahoraN > antes ? "+" : "") + std::to_string(ahoraN - antes) + ")";
         avisar(a, t);
     }
-    return ok;
+    return res;
 }
 
 void avisar(App& a, const std::string& s) {
@@ -318,8 +327,7 @@ void alternarFavorito(App& a, Entrada* e) {
         Categoria& c = cat::C[a.cat];
         a.swFila = std::min(a.swFila, std::max(0, filaInicio(c) - 1));
     }
-    avisar(a, estado::falloGuardar ? TR("No se pudo guardar: tarjeta llena o protegida")
-                                   : era ? TR("Quitado de favoritos") : TR("Añadido a favoritos"));
+    avisar(a, era ? TR("Quitado de favoritos") : TR("Añadido a favoritos"));
 }
 
 void abrirOpciones(App& a) {
@@ -363,10 +371,18 @@ void abrir(App& a, int idx) {
         a.menuSel = 1; capaAbrir(a, CAPA_MENU); return;
     default: break;
     }
-    if (!e.ruta.empty() && access(sis::raiz(e.ruta).c_str(), F_OK) != 0 && (errno == ENOENT || errno == ENOTDIR)) {
-        avisar(a, TR("Ese juego ya no está en la tarjeta"));      // la lista se pone al dia sola en un par de segundos
-        return;
-    }
+    a.menuDe = idx;
+    a.abriendo = e.visible;
+    a.abriendoIcono = e.arte.empty() ? "" : e.arte + "/icono.png";
+    a.abriendoDesde = 0;
+    a.abriendoSigue = true;      // el bucle principal continua en abrirSigue
+    a.sucio = true;
+    sis::comprobar(e.ruta.empty() ? "" : sis::raiz(e.ruta));      // una ROM pudo borrarse: se mira antes, sin parar el dibujo
+}
+
+void abrirSigue(App& a) {
+    a.abriendoSigue = false;
+    Entrada& e = cat::E[a.menuDe];
     std::string clave = e.clave();
     estado::Posicion pos;
     const Categoria& c = cat::C[a.cat];
@@ -380,9 +396,5 @@ void abrir(App& a, int idx) {
     } else pos.clave = clave;
     if (e.catOrig != "System" && e.catOrig != "Terminal") estado::anotarReciente(clave);
     estado::guardarPosicion(pos);
-    a.menuDe = idx;
-    a.abriendo = e.visible;
-    a.abriendoIcono = e.arte.empty() ? "" : e.arte + "/icono.png";
-    a.abriendoDesde = 0;      // el bucle principal lanza la orden tras pintar el aviso
-    a.sucio = true;
+    sis::lanzar(e);           // el bucle principal pinta el aviso y espera la respuesta
 }

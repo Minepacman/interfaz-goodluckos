@@ -17,8 +17,9 @@
 
 namespace vigia {
 
-std::atomic<const char*> punto{"arranque"};
-std::atomic<unsigned> latidos{0};
+static std::atomic<const char*> punto{"arranque"};
+static std::atomic<unsigned> latidos{0}, pulsos{0};
+constexpr Uint32 TIRON_MS = 400;               // una vuelta del bucle mas larga que esto se nota y queda anotada
 static std::atomic<bool> fin{false};
 static std::atomic<int> estilo{-1};
 static std::thread hilo;
@@ -78,12 +79,53 @@ static bool mandoRetenido() {
     return hay;
 }
 
+// Las paradas cortas no cierran nada, pero quedan en .config/interfaz/tirones.log: que se hacia y cuanto duro.
+// Apuntarlo en una tarjeta atascada tambien tarda: eso no se apunta, o cada linea traeria otra.
+static const char ANOTANDO[] = "anotar un tiron";
+void anotarTiron(const char* donde, const char* que, int ms) {
+    if (que == ANOTANDO) return;
+    static std::atomic<int> cuantos{0};
+    if (++cuantos > 40) return;                // por sesion
+    std::string t = "v" INTERFAZ_VERSION " encendida hace " + leer("/proc/uptime") + " | estilo " + std::to_string(estilo.load()) + " | " + donde + ": " + que + ", " + std::to_string(ms) + " ms\n";
+    fprintf(stderr, "TIRON %s", t.c_str());
+    fondo::pedir(fondo::TARJETA, ANOTANDO, [t] { anotar(sis::raiz("/home/player/.config/interfaz/tirones.log"), t, false); });
+}
+
+// Reparto del tiempo de cada vuelta. Solo lo toca el hilo principal.
+static Uint32 enDesde = 0, vueltaDesde = 0, peorMs = 0;
+static unsigned pulsosAntes = 0;
+static const char* peorPunto = "";
+
+void en(const char* que) {
+    Uint32 t = SDL_GetTicks();
+    if (t - enDesde > peorMs) { peorMs = t - enDesde; peorPunto = punto.load(); }
+    enDesde = t;
+    punto = que;
+}
+
+void latir(int tema) {
+    en("entrada");
+    Uint32 t = enDesde;
+    unsigned p = pulsos.load();
+    // Si el vigilante tampoco avanzo, no fue un tiron: el boton de encendido tenia parado todo el programa.
+    if (vueltaDesde && t - vueltaDesde > TIRON_MS && (p - pulsosAntes) * 100 + 200 >= (t - vueltaDesde) / 2) anotarTiron("al dibujar", peorPunto, (int)(t - vueltaDesde));
+    vueltaDesde = t; pulsosAntes = p; peorMs = 0;
+    ++latidos;
+    estilo = tema;
+}
+
 static void vigilar(int limite) {
     unsigned visto = latidos.load();
     int quieto = 0, vueltas = 0, retenido = 0;
+    bool avisada = false;
     while (!fin) {
-        for (int i = 0; i < 10 && !fin; ++i) usleep(100000);
+        for (int i = 0; i < 10 && !fin; ++i) { usleep(100000); ++pulsos; }
         if (fin) return;
+        if (const char* q = avisada ? nullptr : fondo::atascada(30)) {      // la tarjeta no contesta: a la memoria, que ella no puede
+            avisada = true;
+            const char* tmp = SDL_getenv("INTERFAZ_TMP");
+            anotar(std::string(tmp ? tmp : "/dev/shm") + "/interfaz_atascada", std::string("tarea atascada: ") + q + "\n" + informe(0), false);
+        }
         if (++vueltas % 5 == 0) {
             if (!mandoRetenido()) retenido = 0;
             else if (++retenido == 2) anotar(rutaRegistro(), "=== v" INTERFAZ_VERSION " botones bloqueados: quedo un evsieve suelto con la pantalla encendida (boton de encendido). encendida hace " + leer("/proc/uptime") + "\n", true);
@@ -108,7 +150,6 @@ void iniciar() {
     if (const char* v = SDL_getenv("INTERFAZ_VIGIA")) limite = atoi(v);
     if (limite > 0) hilo = std::thread(vigilar, limite);
 }
-void latir(int tema) { ++latidos; estilo = tema; }
 void terminar() { fin = true; if (hilo.joinable()) hilo.join(); }
 
 }  // namespace vigia

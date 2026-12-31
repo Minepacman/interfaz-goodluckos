@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <functional>
 #include <initializer_list>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -87,6 +89,17 @@ bool bombearArte();          // sube a la GPU lo ya decodificado; true si hubo n
 void dibArte(const Arte* a, float x, float y, float w, float h, bool cubrir, float alfa);
 }
 
+// ------------------------------------------------------- segundo plano ---
+// Todo lo que toca la tarjeta o espera a otro programa va aqui; el hilo que dibuja solo recoge resultados.
+namespace fondo {
+enum Carril { TARJETA, BIBLIOTECA, SISTEMA, N_CARRILES };
+void pedir(Carril c, const char* que, std::function<void()> f);
+bool esperar(Carril c, int ms);              // a que el carril quede libre; nunca desde el hilo que dibuja
+void esperarTodo();                          // solo en las pruebas, para que cada paso acabe antes del siguiente
+const char* atascada(int seg);               // tarea que lleva mas de ese tiempo, o nullptr
+bool terminar(int ms);                       // acaba lo pendiente al salir; false si algo quedo atascado
+}
+
 // ------------------------------------------------------------ catalogo ---
 enum Interna { INT_NO = 0, INT_AJUSTES, INT_APAGAR, INT_REINICIAR, INT_CONSOLA };
 
@@ -131,13 +144,20 @@ enum { RECIENTES = 0, FAVORITOS = 1, TODO = 2 };   // siempre existen, aunque es
 extern unsigned gen;                         // numero de catalogo: cambia cada vez que se relee
 extern std::vector<std::string> errores;     // lecturas fallidas del ultimo intento
 extern bool completa;                        // el catalogo en uso se leyo entero
-extern Uint64 firmaCargada;                  // huella de las carpetas cuando se leyo el catalogo en uso
 extern int ultimaCargaMs;
-bool cargar(const char* motivo);             // false: alguna lectura fallo (si habia catalogo, se conserva)
-Uint64 firma();                              // huella actual de las carpetas (solo stat, barata)
+// La tarjeta se lee en segundo plano. Sin forzar, solo se relee si cambio la huella de las carpetas.
+struct Lectura;
+void pedir(const char* motivo, bool forzar, int avisar);
+bool pedida();                               // hay una revision en marcha o sin recoger
+bool leyendo();                              // y es una lectura entera que ya se hace notar
+Lectura* recoger();                          // la revision terminada, o nullptr
+struct Resultado { bool cambio = false, puesta = false, bien = true; int avisar = 0; std::string motivo; };
+Resultado poner(Lectura* l);                 // la pone en uso; si alguna lectura fallo y habia catalogo, se conserva
+bool recogerIconos();                        // true si llego la lista de portadas de alguna consola
 int totalJuegos();                           // todo lo que hay, juegos de consola incluidos
 std::string resumen();
-const std::string& iconoDe(Entrada& e);
+const std::string& iconoDe(Entrada& e);      // "" si no tiene, o si aun no se sabe
+bool iconoPendiente(const Entrada& e);       // se esta listando la carpeta de sus portadas
 bool iconoBarato(const Entrada& e);          // saber su icono no obliga ahora a listar una carpeta
 std::string arteDe(const Entrada& e, float w, float h);   // imagen propia mas parecida a ese hueco, o ""
 std::string arteBanner(const Entrada& e);
@@ -161,15 +181,14 @@ struct Ajustes {
 namespace estado {
 extern Ajustes aj;
 extern std::vector<std::string> recientes, favoritos;
-extern bool falloGuardar;
+extern std::atomic<bool> falloGuardar;       // algo no se pudo escribir; lo recoge el bucle principal
 void cargar();
-bool guardarAjustes();
-bool guardarListas();
+void guardarAjustes();       // escribir en la tarjeta va siempre en segundo plano
 bool esFavorito(const std::string& clave);
 void alternarFavorito(const std::string& clave);
 void anotarReciente(const std::string& clave);
 void aplicarListas();        // vuelca recientes y favoritos a sus categorias
-void anotarBiblioteca(const char* motivo);   // deja constancia en biblioteca.log si la lista cambio
+void anotarBiblioteca(const std::string& motivo);   // deja constancia en biblioteca.log si la lista cambio
 // Donde estaba el menu al abrir un juego, para volver al mismo sitio.
 struct Posicion {
     std::string cat, clave;                  // categoria y entrada bajo el cursor
@@ -180,7 +199,7 @@ struct Posicion {
 };
 void guardarPosicion(const Posicion& p);
 bool leerPosicion(Posicion& p);
-std::string leerArranque();  // clave del juego que arranca al encender (como en Puppy)
+const std::string& leerArranque();  // clave del juego que arranca al encender (como en Puppy)
 void ponerArranque(const Entrada* e);
 }
 
@@ -196,25 +215,32 @@ std::string cuantosJuegos(int n);
 // ------------------------------------------------------------- sistema ---
 namespace sis {
 std::string raiz(const std::string& ruta);   // antepone INTERFAZ_RAIZ en las pruebas
+// Lo que mira el hilo que dibuja es lo ultimo que se leyo en segundo plano.
+void pedirBateria();
 int  bateria(bool* cargando);
+void pedirVolumen();
+bool novedad();                              // cambio el volumen o la bateria desde la ultima pregunta
 std::string hora();
 bool brillo(int* valor, int* max);
 void ponerBrillo(int valor);
 int  volumen();
 bool comoApp();                              // instalada con el App Installer: se abre desde Puppy y se vuelve a el
 void ponerVolumen(int v);
-bool lanzar(const Entrada& e);
+enum Apertura { AP_NADA, AP_ESPERA, AP_EXISTE, AP_FALTA, AP_ABIERTO, AP_FALLO };
+void comprobar(const std::string& ruta);     // sigue en la tarjeta?  -> AP_EXISTE o AP_FALTA
+void lanzar(const Entrada& e);               // guarda lo pendiente, suelta el sonido y se lo pide a appd -> AP_ABIERTO o AP_FALLO
+Apertura apertura();                         // como va lo anterior
 void apagar();
 void reiniciar();
 }
 
 // ------------------------------------------------------------ vigilante ---
 namespace vigia {
-extern std::atomic<const char*> punto;       // que esta haciendo el bucle principal
+void en(const char* que);                    // que esta haciendo el bucle principal
+void anotarTiron(const char* donde, const char* que, int ms);      // deja constancia en tirones.log
 void iniciar();
 void latir(int tema);                        // una vez por vuelta del bucle
 void terminar();
-struct Paso { const char* antes; explicit Paso(const char* p) : antes(punto.exchange(p)) {} ~Paso() { punto = antes; } };
 }
 
 // ------------------------------------------------------------------ app ---
@@ -272,7 +298,7 @@ struct App {
 
     std::string aviso; Uint32 avisoHasta = 0;
     std::string abriendoIcono;
-    std::string abriendo; Uint32 abriendoDesde = 0;
+    std::string abriendo; Uint32 abriendoDesde = 0; bool abriendoSigue = false;      // sigue: falta comprobar que el fichero existe
 
     int bat = -1; bool cargando = false; std::string hora;
 
@@ -329,6 +355,8 @@ float dibPistas(std::vector<Pista> ps, float xDer, float cy, Color c, Color fond
 std::string posicion(const Categoria& c, const char* plantilla = "{} / {}");   // "12 / 340", o "Recientes 1 / 8"
 void avisar(App& a, const std::string& s);
 void abrir(App& a, int indiceEntrada);
+void abrirSigue(App& a);                  // el fichero esta: se anota en recientes y se pide a appd que lo abra
+void dibEspera(float cx, float cy, float r, Color c);      // circulo de puntos que gira
 void moverCategoria(App& a, int delta);   // a la categoria de al lado en el nivel actual
 void irCategoria(App& a, int indice);
 // Niveles: las consolas no salen entre las categorias; se entra a ellas desde "Consolas" y, una vez dentro,
@@ -343,9 +371,9 @@ bool sinCaratula(Entrada& e);                         // no tiene imagen propia:
 void abrirOpciones(App& a);
 void abrirEnergia(App& a);
 void alternarFavorito(App& a, Entrada* e = nullptr);     // sin e, la elegida en la lista
-// Relee la tarjeta conservando categoria y cursor. forzar: aunque la huella no haya cambiado.
-// avisar: 0 nunca, 1 si cambio algo o fallo, 2 siempre, 3 solo si cambio. Devuelve true si se releyo bien.
-bool revisarBiblioteca(App& a, const char* motivo, bool forzar, int avisar);
+// Pone en uso lo leido por cat::pedir conservando categoria y cursor.
+// avisar: 0 nunca, 1 si cambio algo o fallo, 2 siempre, 3 solo si cambio.
+cat::Resultado ponerBiblioteca(App& a, cat::Lectura* l);
 void dibTecla(float x, float cy, const std::string& t, Color c, Color fondo, float* ancho = nullptr);
 #define COMBO_SELECTOR "SELECT + X"
 int filaInicio(const Categoria& c);   // mosaicos de la fila de inicio del estilo Switch
@@ -379,7 +407,14 @@ bool consolaHoja(const char* ruta);
 // buscador.cpp
 namespace busca {
 std::string normaliza(const std::string& s);            // minusculas, sin acentos ni signos
-void preparar();                                        // indice de nombres; no hace nada si ya esta al dia
+struct Dato { Uint32 ini; Uint16 largo; int e; };
+struct Indice {
+    std::string nombres;                 // todos los nombres normalizados, uno detras de otro
+    std::vector<Dato> datos;             // en orden alfabetico
+    std::vector<Uint16> catDe;           // de cada entrada, su categoria
+};
+void construir(const std::vector<Entrada>& E, const std::vector<Categoria>& C, Indice& out);      // al leer el catalogo
+void poner(Indice& nuevo);                              // cambia el indice en uso por ese
 void consultar(const std::string& texto, std::vector<int>& salida);
 std::string sistemaDe(int entrada);                     // nombre de la categoria en la que vive
 }
