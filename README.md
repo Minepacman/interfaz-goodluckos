@@ -1,6 +1,6 @@
 # Interfaz
 
-A game launcher for [goodluckOS](https://github.com/CodeZombie/goodluckOS) (GA36-MB / R36S clones with an Allwinner A33) with seven visual styles to pick from. It lives entirely on the HOME partition, and Puppy stays one step away.
+A game launcher for [goodluckOS](https://github.com/CodeZombie/goodluckOS) (GA36-MB / R36S clones with an Allwinner A33) with eight visual styles to pick from. It lives entirely on the HOME partition, and Puppy stays one step away.
 
 *Español: las instrucciones completas están en [paquete/LEEME.txt](paquete/LEEME.txt).*
 
@@ -9,12 +9,13 @@ A game launcher for [goodluckOS](https://github.com/CodeZombie/goodluckOS) (GA36
 | ![Steam-like style](capturas/steam.png) | ![DS-like style](capturas/ds.png) |
 | ![Switch-like style](capturas/sw.png) | ![Wii-like style](capturas/wii.png) |
 | ![PlayStation-like style](capturas/ps.png) | ![Xbox 360-like style](capturas/x360.png) |
-| ![Classic Xbox-like style](capturas/xbox.png) | ![Style picker](capturas/selector.png) |
-| ![Language picker](capturas/idiomas.png) | ![Settings in Japanese](capturas/ajustes-ja.png) |
+| ![Classic Xbox-like style](capturas/xbox.png) | ![Xbox Series-like style](capturas/series.png) |
+| ![Style picker](capturas/selector.png) | ![Language picker](capturas/idiomas.png) |
+| ![Settings in Japanese](capturas/ajustes-ja.png) | |
 
 ## Features
 
-- Seven styles, switched at any time with **SELECT + X**. The eighth option is the original Puppy.
+- Eight styles, switched at any time with **SELECT + X**. The last option is the original Puppy.
 - Menus in English, Spanish, Portuguese, Chinese (Simplified), Japanese and Russian. You pick one on the first start and can change it later in Settings. Game names and descriptions stay as they are on the card.
 - Shows the same games as Puppy: `.puppy` entries, ROM folders, ports, installed apps and the TF-2 card. Games are opened through `appctl`, exactly as Puppy does.
 - Favorites, recents, a single list with everything, and launch-on-boot.

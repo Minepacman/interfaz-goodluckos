@@ -1,6 +1,6 @@
 INTERFAZ PARA GOODLUCKOS
 ========================
-Un menu de juegos con siete estilos, que se elige al primer arranque.
+Un menu de juegos con ocho estilos, que se elige al primer arranque.
 El menu esta en espanol, ingles, portugues, chino, japones y ruso; el idioma se
 elige al estrenarlo y se cambia en Ajustes > Idioma. Los nombres y descripciones
 de los juegos salen como esten en la tarjeta. Los estilos:
@@ -9,6 +9,8 @@ de los juegos salen como esten en la tarjeta. Los estilos:
   - Estilo Switch: mosaicos grandes, botones redondos, tema claro u oscuro.
   - Estilo Xbox 360: paneles que se deslizan, tarjetas en fila.
   - Estilo Xbox clasica: verde oscuro, esfera luminosa, lista en curva.
+  - Estilo Xbox Series: el juego elegido de fondo, mosaicos y categorias en
+    tarjetas.
   - Estilo Nintendo DS: dos pantallas; detalles arriba, rejilla abajo.
   - Estilo Wii: rejilla clara de canales por paginas, barra con reloj.
   - Estilo Steam: azul oscuro, juego destacado, estante y menu lateral.
@@ -83,6 +85,9 @@ Estilo Xbox 360: arriba y abajo cambian de seccion; izquierda y derecha
 recorren las tarjetas. L1 / R1 saltan 10 juegos.
 Estilo Xbox clasica: izquierda y derecha cambian de seccion; arriba y abajo
 recorren la lista. L1 / R1 saltan 10 juegos.
+Estilo Xbox Series: izquierda y derecha recorren los juegos. Abajo lleva a las
+categorias y arriba, a los accesos rapidos (Biblioteca, Recientes, Favoritos,
+Ajustes y Energia). L1 / R1 cambian de categoria.
 Estilo Nintendo DS y Estilo Wii: la cruceta se mueve por la rejilla, que pasa
 de pagina sola. L1 / R1 cambian de categoria.
 Estilo Steam: arriba y abajo cambian de categoria en el menu lateral;
