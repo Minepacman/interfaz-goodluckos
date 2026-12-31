@@ -54,8 +54,7 @@ void seriesDibujar(App& a, bool vp) {
     // Fondo: la imagen del juego, oscurecida arriba y abajo para que se lea todo.
     seriesFondo(a);
     const Arte* f = arte(vp ? fondoDe(e) : a.fondoRuta);
-    bool logo = f && f->alfa && f->w < 200 && f->h < 190;               // suelto y pequeno: no llena la pantalla (una caratula cuadrada queda en 192 x 192)
-    float fa = f && !logo ? (vp ? 1.f : a.fondoAlfa) : 0.f;
+    float fa = f && !f->logo() ? (vp ? 1.f : a.fondoAlfa) : 0.f;      // un logotipo no llena la pantalla
     float m = f && f->alfa ? 90 : 0;                                   // los margenes transparentes, fuera de la pantalla
     dibArte(f, -m, -m * .75f, ANCHO + 2 * m, ALTO + 1.5f * m, true, .72f * fa);
     degradadoV(0, 0, ANCHO, 110, rgb(0x000000, .20f + .52f * fa), rgb(0x000000, 0));

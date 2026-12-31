@@ -43,6 +43,7 @@ struct Arte {
     int w = 0, h = 0;
     bool alfa = false;      // tiene zonas transparentes (logotipo suelto)
     Uint32 listo = 0;       // instante en que termino de cargarse (para el fundido)
+    bool logo() const { return alfa && w < 200 && h < 190; }      // suelto y pequeno; una caratula cuadrada queda en 192 x 192
 };
 
 namespace graf {

@@ -50,7 +50,7 @@ void dibPortada(Entrada& e, float x, float y, float w, float h, bool cubrir, flo
     if (ar) {
         if (ar->alfa) {
             // Logotipo suelto: centrado y con aire. Imagen grande con margenes transparentes: casi entera.
-            bool logo = ar->w < 200;
+            bool logo = ar->logo();
             float cw = logo ? std::min(w, h) * .74f : w * .96f, ch = logo ? cw : h * .96f;
             float esc = std::min(std::min(cw / ar->w, ch / ar->h), 2.f);
             float dw = ar->w * esc, dh = ar->h * esc;
