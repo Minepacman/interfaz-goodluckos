@@ -24,19 +24,34 @@ void xboxDibujar(App& a, bool vp) {
     int n = (int)c.ents.size();
     Paleta p = xboxPaleta(a);
     if ((int)a.an[2] != a.cat) { a.an[2] = (float)a.cat; a.an[1] = (float)c.sel; }
+    const std::vector<int>& V = nivel(a);
+    int pos = posNivel(a);
     if (!vp) {
-        a.animando |= acercar(a.an[0], (float)a.cat, a.dt, 13);
+        a.animando |= acercar(a.nivelT, 1, a.dt, 9);
+        a.animando |= acercar(a.an[0], (float)pos, a.dt, 13);
         a.animando |= acercar(a.an[1], (float)c.sel, a.dt, 16);
     }
-    float pc = vp ? (float)a.cat : a.an[0], ps = vp ? (float)c.sel : a.an[1];
+    float pc = vp ? (float)pos : a.an[0], ps = vp ? (float)c.sel : a.an[1], nt = vp ? 1.f : a.nivelT;
     xboxFondo(a);
 
     // Secciones en fila, la actual a la izquierda y brillante.
-    for (int i = std::max(0, (int)pc - 1); i < (int)C.size() && i <= (int)pc + 4; ++i) {
-        float d = i - pc, x = 36 + d * 168;
-        if (x < -160 || x > ANCHO) continue;
-        float k = 1 - std::min(1.f, std::fabs(d));
-        texto(C[i].corto, x, 22, 21, conAlfa(mezcla(p.texto, p.acento, k), .34f + .66f * k), IZQ, 156, true);
+    // Dentro de una consola son las consolas, cada una con su dibujo pequeno delante del nombre.
+    // Cada una ocupa lo que mide su nombre (un sistema que el menu no conoce lleva el nombre entero).
+    bool dentro = dentroConsola(a);
+    auto anchoSec = [&](int j) {
+        const Categoria& s = C[V[j]];
+        return (float)std::clamp(anchoTexto(s.corto, 21, true) + 44, 168, 330) + (s.consola >= 0 ? 56 : 0);
+    };
+    int j0 = std::clamp((int)std::floor(pc), 0, (int)V.size() - 1);
+    float x = 36 - (pc - j0) * anchoSec(j0) + (1 - nt) * (dentro ? 40 : -40);
+    if (j0 > 0) { --j0; x -= anchoSec(j0); }
+    for (int j = j0; j < (int)V.size() && x < ANCHO; ++j) {
+        const Categoria& s = C[V[j]];
+        float d = j - pc, an = anchoSec(j), tx = x;
+        float k = 1 - std::min(1.f, std::fabs(d)), alfa = (.34f + .66f * k) * nt;
+        if (s.consola >= 0) { consola(s.consola, s.color, std::round(x), 13, 48, 36, (.5f + .5f * k) * nt); tx += 56; }
+        texto(s.corto, tx, 22, 21, conAlfa(mezcla(p.texto, p.acento, k), alfa), IZQ, (int)(x + an - tx) - 12, true);
+        x += an;
     }
     rect(36, 54, 568, 1, p.linea);
     dibEstado(a, 612, 78, conAlfa(p.texto, .9f), 14);
@@ -51,11 +66,14 @@ void xboxDibujar(App& a, bool vp) {
     Entrada* e = a.actual();
     if (e) {
         bool cargando = false;
-        dibPortada(*e, OX - 62, OY - 47, 124, 94, true, 1, &cargando);
+        if (sinCaratula(*e)) consola(e->consola, e->color, OX - 88, OY - 66, 176, 132, 1, &cargando);   // la consola, suelta dentro de la esfera
+        else {
+            dibPortada(*e, OX - 62, OY - 47, 124, 94, true, 1, &cargando);
+            rborde(OX - 63, OY - 48, 126, 96, 2, 2, conAlfa(p.acento, .7f));
+        }
         if (cargando && !vp) a.animando = true;
-        rborde(OX - 63, OY - 48, 126, 96, 2, 2, conAlfa(p.acento, .7f));
     } else icono(c.icono, OX, OY, 72, conAlfa(p.acento, .8f));
-    if (n > 0) texto(std::to_string(c.sel + 1) + " / " + std::to_string(n), OX, OY + 124, 14, p.tenue, CENTRO);
+    if (n > 0) texto(posicion(c), OX, OY + 124, 14, p.tenue, CENTRO);
     if (e && estado::esFavorito(e->clave())) icono(I_ESTRELLA, OX, OY - 126, 18, rgb(0xFFD25A));
 
     // Lista en arco alrededor de la esfera.
@@ -93,7 +111,6 @@ void xboxEntrada(App& a, Accion ac) {
     case A_DER:    moverCategoria(a, 1); break;
     case A_L:      listaMover(a, -10); break;
     case A_R:      listaMover(a, 10); break;
-    case A_ATRAS:  cat::C[a.cat].sel = 0; break;
     default:       accionComun(a, ac); break;
     }
 }

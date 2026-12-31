@@ -11,7 +11,7 @@
 
 constexpr int ANCHO = 640;
 constexpr int ALTO  = 480;
-#define INTERFAZ_VERSION "1.5"
+#define INTERFAZ_VERSION "1.7"
 
 // ---------------------------------------------------------------- color ---
 struct Color { Uint8 r = 255, g = 255, b = 255, a = 255; };
@@ -34,9 +34,12 @@ inline float lerp(float a, float b, float t) { return a + (b - a) * t; }
 enum Icono {
     I_RELOJ, I_ESTRELLA, I_MANDO, I_PORTATIL, I_CARTUCHO, I_DISCO, I_ARCADE, I_REJILLA,
     I_ENGRANAJE, I_ENCENDIDO, I_REINICIAR, I_INTERFAZ, I_SOL, I_ALTAVOZ, I_INFO,
-    I_FLECHA_IZQ, I_FLECHA_DER, I_TERMINAL, I_MONITOR, I_TODOS, I_MARCA, I_RAYO, I_NUM_ICONOS
+    I_FLECHA_IZQ, I_FLECHA_DER, I_TERMINAL, I_MONITOR, I_TODOS, I_MARCA, I_RAYO, I_LUPA, I_BORRAR, I_NUM_ICONOS
 };
 enum Alin { IZQ, CENTRO, DER };
+// Sistemas con ilustracion propia (consolas.cpp). CON_OTRA: cualquier otro.
+enum Consola { CON_GB, CON_GBC, CON_GBA, CON_NES, CON_SNES, CON_N64, CON_NDS, CON_MD, CON_SMS, CON_GG, CON_SCD, CON_DC,
+               CON_PSX, CON_PSP, CON_PCE, CON_NEO, CON_CPS, CON_ARC, CON_DOS, CON_DOOM, CON_OTRA, N_CONSOLAS };
 
 struct Arte {
     SDL_Texture* tex = nullptr;
@@ -63,6 +66,11 @@ void halo(float x, float y, float w, float h, float r, int ext, Color c);
 void circulo(float cx, float cy, float r, Color c);
 void anillo(float cx, float cy, float r, int grosor, Color c);
 void icono(Icono i, float cx, float cy, float tam, Color c);
+// Ilustracion de una consola encajada en el hueco (4:3). Se pinta una vez por tamano y queda en una textura.
+void consola(int id, Color tinte, float x, float y, float w, float h, float alfa = 1, bool* cargando = nullptr);
+float sdCaja(float px, float py, float hx, float hy, float r);     // distancias con signo, para dibujar por codigo
+float sdSeg(float x, float y, float ax, float ay, float bx, float by, float r);
+float sdPoli(float x, float y, const float* p, int n);
 
 int  anchoTexto(const std::string& s, int px, bool negrita = false);
 int  altoTexto(int px);
@@ -79,7 +87,7 @@ void dibArte(const Arte* a, float x, float y, float w, float h, bool cubrir, flo
 }
 
 // ------------------------------------------------------------ catalogo ---
-enum Interna { INT_NO = 0, INT_AJUSTES, INT_APAGAR, INT_REINICIAR };
+enum Interna { INT_NO = 0, INT_AJUSTES, INT_APAGAR, INT_REINICIAR, INT_CONSOLA };
 
 struct Entrada {
     std::string nombre;      // nombre tal cual (clave, igual que en Puppy)
@@ -97,6 +105,11 @@ struct Entrada {
     Icono glifo = I_MANDO;
     std::string corto;       // etiqueta corta del sistema ("SNES")
     Interna interna = INT_NO;
+    int consola = -1;        // ilustracion de su sistema (enum Consola), o -1 si no es de ninguno
+    std::string destino;     // INT_CONSOLA: categoria en la que se entra al abrirla
+    bool reciente = false;   // juego de consola abierto hace poco: lleva un reloj en su mosaico
+    // Juego de un emulador: se ve en su consola, en Favoritos y en el buscador, no en las demas listas.
+    bool rom() const { return consola >= 0 && interna != INT_CONSOLA; }
     std::string clave() const { return catOrig + "\t" + nombre; }
 };
 
@@ -106,6 +119,8 @@ struct Categoria {
     Color color;
     std::vector<int> ents;   // indices en el vector global de entradas
     int sel = 0;
+    int consola = -1;        // >= 0: es un sistema; no sale en la barra, se entra a el desde "Consolas"
+    int recientes = 0;       // cuantas de las primeras entradas son sus ultimos abiertos, repetidos delante
 };
 
 namespace cat {
@@ -119,9 +134,10 @@ extern Uint64 firmaCargada;                  // huella de las carpetas cuando se
 extern int ultimaCargaMs;
 bool cargar(const char* motivo);             // false: alguna lectura fallo (si habia catalogo, se conserva)
 Uint64 firma();                              // huella actual de las carpetas (solo stat, barata)
-int totalJuegos();
+int totalJuegos();                           // todo lo que hay, juegos de consola incluidos
 std::string resumen();
 const std::string& iconoDe(Entrada& e);
+bool iconoBarato(const Entrada& e);          // saber su icono no obliga ahora a listar una carpeta
 std::string arteDe(const Entrada& e, float w, float h);   // imagen propia mas parecida a ese hueco, o ""
 std::string arteBanner(const Entrada& e);
 std::string ordenDe(const Entrada& e);
@@ -153,8 +169,16 @@ void alternarFavorito(const std::string& clave);
 void anotarReciente(const std::string& clave);
 void aplicarListas();        // vuelca recientes y favoritos a sus categorias
 void anotarBiblioteca(const char* motivo);   // deja constancia en biblioteca.log si la lista cambio
-void guardarPosicion(const std::string& catId, const std::string& clave, bool rejilla);
-bool leerPosicion(std::string& catId, std::string& clave, bool& rejilla);
+// Donde estaba el menu al abrir un juego, para volver al mismo sitio.
+struct Posicion {
+    std::string cat, clave;                  // categoria y entrada bajo el cursor
+    bool rejilla = false, recientes = false; // recientes: el cursor estaba en los ultimos abiertos de la consola
+    std::string vieneDe;                     // dentro de una consola: categoria desde la que se entro
+    bool buscando = false;                   // se abrio desde el buscador, con este texto y este resultado
+    std::string busca, hallado;
+};
+void guardarPosicion(const Posicion& p);
+bool leerPosicion(Posicion& p);
 std::string leerArranque();  // clave del juego que arranca al encender (como en Puppy)
 void ponerArranque(const Entrada* e);
 }
@@ -192,8 +216,8 @@ struct Paso { const char* antes; explicit Paso(const char* p) : antes(punto.exch
 }
 
 // ------------------------------------------------------------------ app ---
-enum Accion { A_NADA, A_ARRIBA, A_ABAJO, A_IZQ, A_DER, A_OK, A_ATRAS, A_FAV, A_OPC, A_AJUSTES, A_L, A_R, A_SELECTOR };
-enum Capa { CAPA_NO, CAPA_AJUSTES, CAPA_SELECTOR, CAPA_MENU, CAPA_CONTROLES, CAPA_IDIOMA };
+enum Accion { A_NADA, A_ARRIBA, A_ABAJO, A_IZQ, A_DER, A_OK, A_ATRAS, A_FAV, A_OPC, A_AJUSTES, A_L, A_R, A_SELECTOR, A_BUSCAR };
+enum Capa { CAPA_NO, CAPA_AJUSTES, CAPA_SELECTOR, CAPA_MENU, CAPA_CONTROLES, CAPA_IDIOMA, CAPA_BUSCAR };
 
 struct OpcionMenu { std::string texto; int id; Icono icono; };
 
@@ -232,6 +256,17 @@ struct App {
     SDL_Texture* vista[9] = {}; bool vistaLista[9] = {}; bool vistaSucia = false; Uint32 vistaHecha = 0;
     std::string menuTitulo; std::vector<OpcionMenu> menu; int menuSel = 0; int menuDe = -1;
     float capaAlfa = 0;
+    float nivelT = 1;             // de 0 a 1 tras entrar o salir de una consola (para animar el cambio)
+    std::string vieneDe;          // categoria desde la que se entro a la consola: B vuelve a ella
+
+    // Buscador (buscador.cpp)
+    std::string busca;            // lo escrito
+    std::vector<int> hallados;    // entradas que coinciden, las mejores primero
+    int busSel = 0, busPrimera = 0;      // resultado elegido y primero a la vista
+    int busFila = 1, busCol = 0;  // tecla elegida
+    bool busLista = false;        // el foco esta en los resultados, no en el teclado
+    unsigned busGen = 0;          // catalogo con el que se busco
+    Uint32 busToque = 0;          // ultima pulsacion: mientras se escribe no se leen carpetas de portadas
 
     std::string aviso; Uint32 avisoHasta = 0;
     std::string abriendoIcono;
@@ -286,12 +321,26 @@ Paleta paleta(const App& a);
 void dibPortada(Entrada& e, float x, float y, float w, float h, bool cubrir, float alfa, bool* cargandoArte = nullptr);
 float dibEstado(const App& a, float xDer, float cy, Color c, int px = 15, bool sinHora = false);   // reloj y bateria; devuelve x izquierda
 float dibPista(float xDer, float cy, const char* boton, const std::string& texto, Color c, Color fondo);
+// Pistas de botones de derecha a izquierda. Si no caben hasta xIzq se quitan las de menos peso.
+struct Pista { const char* boton; std::string texto; int peso; };
+float dibPistas(std::vector<Pista> ps, float xDer, float cy, Color c, Color fondo, float xIzq);
+std::string posicion(const Categoria& c, const char* plantilla = "{} / {}");   // "12 / 340", o "Recientes 1 / 8"
 void avisar(App& a, const std::string& s);
 void abrir(App& a, int indiceEntrada);
-void moverCategoria(App& a, int delta);
+void moverCategoria(App& a, int delta);   // a la categoria de al lado en el nivel actual
+void irCategoria(App& a, int indice);
+// Niveles: las consolas no salen entre las categorias; se entra a ellas desde "Consolas" y, una vez dentro,
+// cambiar de categoria pasa a la consola de al lado.
+bool dentroConsola(const App& a);
+const std::vector<int>& nivel(const App& a);          // categorias a la vista en el nivel actual
+int posNivel(const App& a);                           // posicion de la categoria actual entre ellas
+void entrarConsola(App& a, const Entrada& e);
+bool salirConsola(App& a);                            // false si no se estaba dentro de ninguna
+bool esCarpeta(const Entrada* e);                     // la entrada es una consola, no un juego
+bool sinCaratula(Entrada& e);                         // no tiene imagen propia: se dibuja la consola suelta
 void abrirOpciones(App& a);
 void abrirEnergia(App& a);
-void alternarFavorito(App& a);
+void alternarFavorito(App& a, Entrada* e = nullptr);     // sin e, la elegida en la lista
 // Relee la tarjeta conservando categoria y cursor. forzar: aunque la huella no haya cambiado.
 // avisar: 0 nunca, 1 si cambio algo o fallo, 2 siempre, 3 solo si cambio. Devuelve true si se releyo bien.
 bool revisarBiblioteca(App& a, const char* motivo, bool forzar, int avisar);
@@ -299,7 +348,7 @@ void dibTecla(float x, float cy, const std::string& t, Color c, Color fondo, flo
 #define COMBO_SELECTOR "SELECT + X"
 int filaInicio(const Categoria& c);   // mosaicos de la fila de inicio del estilo Switch
 constexpr int FILA_MAX = 12;
-enum { M_CANCELAR = 0, M_FAVORITO, M_ARRANQUE, M_APAGAR, M_REINICIAR };
+enum { M_CANCELAR = 0, M_FAVORITO, M_ARRANQUE, M_APAGAR, M_REINICIAR, M_BUSCAR };
 
 // temas
 void psDibujar(App& a, bool vistaPrevia = false);
@@ -313,11 +362,29 @@ TEMA(x360) TEMA(xbox) TEMA(ds) TEMA(wii) TEMA(steam)
 // Piezas que comparten los estilos nuevos (temas.cpp)
 void listaMover(App& a, int d);                       // mueve el cursor de la categoria actual
 void accionComun(App& a, Accion ac);                  // A, X, Y y START, iguales en todos
-float pistasComunes(const App& a, float xDer, float cy, Color c, Color fondo, bool volver = false);
+float pistasComunes(App& a, float xDer, float cy, Color c, Color fondo, float xIzq = 24);
 const char* vacioMsg(const App& a);
 Color psTinte(int i);
 const char* psNombreColor(int i);
 constexpr int PS_COLORES = 8;
+
+// consolas.cpp
+SDL_Surface* consolaPintar(int id, Color tinte, int ancho);   // la llaman los hilos de imagenes
+bool consolaHoja(const char* ruta);
+
+// buscador.cpp
+namespace busca {
+std::string normaliza(const std::string& s);            // minusculas, sin acentos ni signos
+void preparar();                                        // indice de nombres; no hace nada si ya esta al dia
+void consultar(const std::string& texto, std::vector<int>& salida);
+std::string sistemaDe(int entrada);                     // nombre de la categoria en la que vive
+}
+void buscaAbrir(App& a);
+void buscaPoner(App& a, const std::string& texto, const std::string& elegido);   // tras volver de un juego
+void buscaTeclear(App& a, const std::string& letra);
+void buscaRepasar(App& a);                              // el catalogo cambio: busca de nuevo
+void buscaDibujar(App& a);
+void buscaEntrada(App& a, Accion ac);
 
 // capas.cpp
 void capaAbrir(App& a, Capa c);

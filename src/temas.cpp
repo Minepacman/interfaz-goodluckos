@@ -57,11 +57,11 @@ void temaPoner(App& a, int tema) {
     a.foco = 0;
     for (float& v : a.an) v = 0;
     Categoria& c = cat::C[a.cat];
-    a.psCat = (float)a.cat; a.psSel = (float)c.sel; a.psLista = 1;
-    a.swFoco = 0; a.swRejilla = false;
+    a.psCat = (float)posNivel(a); a.psSel = (float)c.sel; a.psLista = 1; a.nivelT = 1;
+    a.swFoco = 0; a.swRejilla = a.tema == T_SW && dentroConsola(a) && !c.ents.empty();
     a.swFila = std::min(c.sel, std::max(0, filaInicio(c) - 1));
     a.swObj = a.swScroll = 0; a.swRejObj = a.swRejScroll = -1;
-    a.an[0] = (float)a.cat; a.an[1] = (float)c.sel;
+    a.an[0] = (float)posNivel(a); a.an[1] = (float)c.sel;
     a.sucio = true;
 }
 
@@ -74,6 +74,7 @@ void listaMover(App& a, int d) {
 void accionComun(App& a, Accion ac) {
     Categoria& c = cat::C[a.cat];
     switch (ac) {
+    case A_ATRAS:   if (!salirConsola(a)) c.sel = 0; break;
     case A_OK:      if (!c.ents.empty()) abrir(a, c.ents[std::clamp(c.sel, 0, (int)c.ents.size() - 1)]); break;
     case A_FAV:     alternarFavorito(a); break;
     case A_OPC:     abrirOpciones(a); break;
@@ -82,16 +83,20 @@ void accionComun(App& a, Accion ac) {
     }
 }
 
-float pistasComunes(const App&, float xDer, float cy, Color c, Color fondo, bool volver) {
-    float x = xDer;
-    x = dibPista(x, cy, "START", TR("Ajustes"), c, fondo);
-    x = dibPista(x, cy, "Y", TR("Opciones"), c, fondo);
-    x = dibPista(x, cy, "X", TR("Favorito"), c, fondo);
-    if (volver) x = dibPista(x, cy, "B", TR("Volver"), c, fondo);
-    return dibPista(x, cy, "A", TR("Abrir"), c, fondo);
+// Pistas de botones al pie, de derecha a izquierda. Dentro de una consola se anade B; sobre una consola
+// sobran X e Y, que son cosa de juegos. Si no caben hasta xIzq, se van las menos necesarias.
+float pistasComunes(App& a, float xDer, float cy, Color c, Color fondo, float xIzq) {
+    std::vector<Pista> ps;
+    bool juego = !esCarpeta(a.actual());
+    ps.push_back({"START", TR("Ajustes"), 2});
+    ps.push_back({"SELECT", TR("Buscar"), 4});
+    if (juego) { ps.push_back({"Y", TR("Opciones"), 1}); ps.push_back({"X", TR("Favorito"), 3}); }
+    if (dentroConsola(a)) ps.push_back({"B", TR("Volver"), 5});
+    ps.push_back({"A", TR("Abrir"), 6});
+    return dibPistas(ps, xDer, cy, c, fondo, xIzq);
 }
 
 const char* vacioMsg(const App& a) {
-    return a.cat == cat::RECIENTES ? TR("Lo último que abras aparecerá aquí")
+    return a.cat == cat::RECIENTES ? TR("Aquí saldrán tus últimos ports y apps")
          : a.cat == cat::FAVORITOS ? TR("Marca juegos con X para tenerlos aquí") : TR("No hay nada en esta categoría");
 }

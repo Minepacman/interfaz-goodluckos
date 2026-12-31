@@ -19,7 +19,11 @@ tipografias, imagenes ni sonidos de ninguna de ellas.
 
 Muestra lo mismo que Puppy (lee los mismos ficheros .puppy, las carpetas de
 roms, los ports y las apps instaladas) y abre los juegos de la misma manera.
-La categoria "Biblioteca" reune todos los juegos y apps en una sola lista.
+La categoria "Biblioteca" reune los ports y las apps en una sola lista. Los
+juegos de consola (emuladores) no salen en ella ni en Recientes: cada uno esta
+en su consola. SELECT busca por nombre en todo, incluidas las consolas.
+La categoria "Consolas" reune los sistemas que tienen juegos, cada uno con el
+dibujo de su consola: A entra en ella y muestra sus juegos; B vuelve.
 No toca el sistema: todo vive en la particion HOME.
 
 
@@ -48,11 +52,13 @@ BOTONES
 -------
   Cruceta / palanca izq.   moverse (mantener pulsado acelera)
   A                        abrir el juego / elegir
-  B                        volver (en la lista: ir al principio)
+  B                        volver (en la lista: ir al principio; dentro de
+                           una consola: salir a la lista de consolas)
   X                        marcar o quitar favorito (actua al soltar el boton)
   Y                        opciones del juego (favorito, abrir al encender)
   START                    ajustes
   L1 / R1                  segun el estilo (ver abajo)
+  SELECT                   buscar un juego por su nombre (actua al soltarlo)
   SELECT + X               selector de interfaz: manten SELECT y pulsa X
   START + SELECT           cerrar el juego y volver al menu (es de goodluckOS)
 
@@ -60,7 +66,7 @@ Estilo PlayStation: izquierda y derecha cambian de categoria; arriba y abajo
 recorren los juegos.
 Estilo Switch: la fila muestra los 12 primeros juegos de la categoria y el
 ultimo mosaico ("Ver todo") abre la rejilla de esa categoria. El boton redondo
-"Biblioteca" abre la rejilla con todos los juegos de la consola. Al lado
+"Biblioteca" abre la rejilla con todos los ports y apps. Al lado
 estan Favoritos, Ajustes y Apagar.
 
 Estilo Xbox 360: arriba y abajo cambian de seccion; izquierda y derecha
@@ -71,6 +77,15 @@ Estilo Nintendo DS y Estilo Wii: la cruceta se mueve por la rejilla, que pasa
 de pagina sola. L1 / R1 cambian de categoria.
 Estilo Steam: arriba y abajo cambian de categoria en el menu lateral;
 izquierda y derecha recorren el estante. L1 / R1 saltan 10 juegos.
+Consolas: solo salen los sistemas con juegos. Dentro de una consola, lo que
+en cada estilo cambia de categoria (la cruceta o L1 / R1) pasa a la consola
+de al lado. En el estilo Switch una consola se abre ya como rejilla. Para la
+familia Game Boy el dibujo depende de los juegos que haya: la Game Boy
+clasica si solo hay de la primera, la Color si hay alguno de Color y la
+Advance SP si hay alguno de Advance. Un sistema que el menu no conoce sale
+con una consola generica. Dos entradas [ARCHIVE] del mismo sistema (por
+ejemplo los discos de PlayStation y sus .pbp) forman una sola consola, y los
+juegos de la tarjeta TF-2 salen junto a los de la principal.
 En Ajustes > Controles sale siempre lo que hace cada boton en el estilo en uso.
 
 En Ajustes: interfaz, tema o color y fondo animado (solo en los estilos que
@@ -88,8 +103,29 @@ Mostrar FPS: pinta en una esquina los cuadros por segundo y las ordenes de
 dibujo del ultimo cuadro, para comprobar la fluidez en la consola.
 
 La interfaz solo se cambia de tres maneras: en Ajustes > Interfaz, con
-SELECT + X desde el menu, o la primera vez que arranca. SELECT no hace nada
-por si solo y START + SELECT sigue siendo de goodluckOS.
+SELECT + X desde el menu, o la primera vez que arranca. START + SELECT sigue
+siendo de goodluckOS.
+
+
+BUSCAR
+------
+SELECT (o Y > "Buscar un juego") abre un teclado en pantalla y los resultados
+salen mientras se escribe. Busca en todos los ports, apps y juegos de consola.
+No distingue mayusculas ni acentos, la n vale por la enie, y no hacen falta
+guiones ni apostrofos ("megaman" encuentra Mega Man).
+  En el teclado:       A escribe, B borra, Y espacio, R1 pasa a los resultados
+  En los resultados:   A abre, X favorito, B vuelve al teclado
+  SELECT               cierra el buscador
+
+Al salir de un juego abierto desde el buscador se vuelve a la busqueda.
+
+
+RECIENTES Y FAVORITOS DE LAS CONSOLAS
+-------------------------------------
+Los ultimos 8 juegos abiertos de cada consola salen los primeros al entrar en
+ella, con un reloj (si la consola tiene 12 juegos o menos solo se marcan).
+La lista completa sigue detras, en su orden. Un juego de consola marcado como
+favorito con X sigue saliendo en Favoritos.
 
 
 BIBLIOTECA
@@ -129,7 +165,16 @@ El registro queda en /dev/shm/application/launcher.log hasta apagar.
 NOTAS
 -----
 - Las caratulas salen de roms/<consola>/icons y de los iconos de los ports.
-  Si un juego no tiene imagen (o esta danada) se dibuja una con su nombre.
+  Tambien se mira la carpeta icons de cada carpeta de juegos, este donde este.
+  Si un juego no tiene imagen (o esta danada) se dibuja una con su nombre y,
+  si es de una consola, con el dibujo de esa consola.
+- Los dibujos de las consolas los hace el propio programa: no llevan
+  logotipos ni rotulos de ninguna marca.
+- Titulos para juegos que no se pueden renombrar (los .zip de arcade): un
+  fichero nombres.tsv en la carpeta de juegos, en UTF-8, con una linea por
+  juego: nombre del fichero sin extension, un tabulador y el titulo. Esos
+  juegos se muestran y ordenan por su titulo; los que no esten en la lista
+  salen con el nombre del fichero.
 - Opcional: imagenes propias por juego en .local/share/interfaz/arte/<nombre>/
   (nombre en minusculas y con guiones): alta.jpg 104x138, cuadro.jpg 188x188,
   media.jpg 268x200, mini.jpg 128x96, banner.jpg 458x204 e icono.png 64x64.

@@ -15,7 +15,9 @@ Ajustes aj;
 std::vector<std::string> recientes, favoritos;
 bool falloGuardar = false;
 
-constexpr size_t MAX_RECIENTES = 24;
+// Se guardan mas de los que se ven, porque los juegos de consola van aparte (delante, en su consola) y no
+// deben echar a los ports. El fichero es el de siempre, lo ultimo primero: la 1.6 lee sus 24 primeras lineas.
+constexpr size_t MAX_RECIENTES = 96, VER_RECIENTES = 24, VER_EN_CONSOLA = 8, CONSOLA_CORTA = 12;
 
 static std::string carpeta() {
     if (const char* e = SDL_getenv("INTERFAZ_DATOS")) return e;
@@ -136,13 +138,37 @@ void anotarReciente(const std::string& clave) {
     aplicarListas();
 }
 
+// Los ultimos juegos abiertos de cada consola salen repetidos delante de su lista, que sigue entera y en
+// orden detras. Se hace una vez por catalogo, para que la lista no se mueva con el cursor encima.
+static void recientesDeConsola() {
+    static unsigned para = 0;
+    if (para == cat::gen) return;
+    para = cat::gen;
+    std::vector<int> rec;
+    for (auto& k : recientes) {
+        int i = cat::buscar(k);
+        if (i >= 0 && cat::E[i].rom()) { rec.push_back(i); cat::E[i].reciente = true; }
+    }
+    if (rec.empty()) return;
+    for (auto& c : cat::C) {
+        if (c.consola < 0 || c.ents.size() <= CONSOLA_CORTA) continue;      // si cabe a la vista, basta la marca
+        std::vector<int> suyos;
+        for (int i : rec) if (suyos.size() < VER_EN_CONSOLA && std::find(c.ents.begin(), c.ents.end(), i) != c.ents.end()) suyos.push_back(i);
+        c.recientes = (int)suyos.size();
+        c.ents.insert(c.ents.begin(), suyos.begin(), suyos.end());
+    }
+}
+
 void aplicarListas() {
     if (cat::C.size() < 2) return;
+    recientesDeConsola();
     auto volcar = [](Categoria& c, const std::vector<std::string>& claves, bool ordenar) {
         c.ents.clear();
         for (auto& k : claves) {
             int i = cat::buscar(k);
-            if (i >= 0) c.ents.push_back(i);
+            if (i < 0) continue;
+            if (!ordenar && (cat::E[i].rom() || c.ents.size() >= VER_RECIENTES)) continue;   // recientes: sin juegos de consola
+            c.ents.push_back(i);
         }
         if (ordenar)
             std::stable_sort(c.ents.begin(), c.ents.end(), [](int l, int r) {
@@ -178,14 +204,28 @@ void anotarBiblioteca(const char* motivo) {
 }
 
 // La posicion del cursor vive en memoria (tmpfs): sobrevive a abrir un juego, no a apagar.
-void guardarPosicion(const std::string& catId, const std::string& clave, bool rejilla) {
-    escribir(temporal("interfaz_posicion"), catId + "\n" + clave + "\n" + (rejilla ? "1" : "0") + "\n");
+// Tres lineas fijas, las de siempre, y despues "nombre=valor" para lo demas.
+void guardarPosicion(const Posicion& p) {
+    std::string t = p.cat + "\n" + (p.clave.empty() ? "-" : p.clave) + "\n" + (p.rejilla ? "1" : "0") + "\n";
+    if (p.recientes) t += "recientes=1\n";
+    if (!p.vieneDe.empty()) t += "viene=" + p.vieneDe + "\n";
+    if (p.buscando) t += "busca=" + p.busca + "\nhallado=" + p.hallado + "\n";
+    escribir(temporal("interfaz_posicion"), t);
 }
 
-bool leerPosicion(std::string& catId, std::string& clave, bool& rejilla) {
+bool leerPosicion(Posicion& p) {
     auto l = leerLineas(temporal("interfaz_posicion"));
     if (l.size() < 3) return false;
-    catId = l[0]; clave = l[1]; rejilla = l[2] == "1";
+    p.cat = l[0]; p.clave = l[1]; p.rejilla = l[2] == "1";
+    for (size_t i = 3; i < l.size(); ++i) {
+        size_t eq = l[i].find('=');
+        if (eq == std::string::npos) continue;
+        std::string k = l[i].substr(0, eq), v = l[i].substr(eq + 1);
+        if (k == "recientes") p.recientes = v == "1";
+        else if (k == "viene") p.vieneDe = v;
+        else if (k == "busca") { p.buscando = true; p.busca = v; }
+        else if (k == "hallado") p.hallado = v;
+    }
     return true;
 }
 

@@ -61,9 +61,9 @@ void wiiDibujar(App& a, bool vp) {
     rrect(-60, 336, ANCHO + 120, 220, 70, rgb(0xDDE2E8));
     rborde(-60, 336, ANCHO + 120, 220, 70, 2, rgb(0xFFFFFF, .95f));
     Entrada* e = a.actual();
-    if (e) texto(e->visible, ANCHO / 2, 346, 17, p.texto, CENTRO, 420, true);
+    if (e) texto(esCarpeta(e) ? e->visible + "  ·  " + e->desc : e->visible, ANCHO / 2, 346, 17, p.texto, CENTRO, 420, true);
     texto(a.hora.empty() ? "--:--" : a.hora, ANCHO / 2, 372, 32, rgb(0x6A727D), CENTRO, 0, true);
-    std::string pie = c.nombre + "  ·  " + std::to_string(pag + 1) + " / " + std::to_string(paginas);
+    std::string pie = c.nombre + "  ·  " + (c.sel < c.recientes ? std::string(TR("Recientes")) + "  ·  " : "") + std::to_string(pag + 1) + " / " + std::to_string(paginas);
     texto(pie, ANCHO / 2, 414, 13, p.tenue, CENTRO, 300);
     // Botones redondos de los extremos: categoria (L1 / R1) y ajustes (START).
     for (int lado = 0; lado < 2; ++lado) {
@@ -71,14 +71,15 @@ void wiiDibujar(App& a, bool vp) {
         halo(cx - 30, cy - 28, 60, 60, 30, 5, rgb(0x000000, .12f));
         circulo(cx, cy, 30, rgb(0xF7F8FA));
         anillo(cx, cy, 30, 3, p.resalte);
-        icono(lado ? I_ENGRANAJE : c.icono, cx, cy, 28, p.acento);
+        if (!lado && c.consola >= 0) consola(c.consola, c.color, cx - 24, cy - 18, 48, 36);
+        else icono(lado ? I_ENGRANAJE : c.icono, cx, cy, 28, p.acento);
         texto(lado ? "START" : "L1 · R1", cx, cy + 36, 11, p.tenue, CENTRO, 0, true);
     }
-    float xd = 500;
-    xd = dibPista(xd, 458, "Y", TR("Opciones"), p.texto, p.pista);
-    xd = dibPista(xd, 458, "X", TR("Favorito"), p.texto, p.pista);
-    dibPista(xd, 458, "A", TR("Abrir"), p.texto, p.pista);
-    dibEstado(a, 612, 458, p.texto, 13, true);
+    std::vector<Pista> ps{{"SELECT", TR("Buscar"), 4}};
+    if (!esCarpeta(e)) { ps.push_back({"Y", TR("Opciones"), 1}); ps.push_back({"X", TR("Favorito"), 3}); }
+    if (dentroConsola(a)) ps.push_back({"B", TR("Volver"), 5});
+    ps.push_back({"A", TR("Abrir"), 6});
+    dibPistas(ps, dibEstado(a, 612, 458, p.texto, 13, true) - 6, 458, p.texto, p.pista, 110);
 }
 
 void wiiEntrada(App& a, Accion ac) {
@@ -91,7 +92,6 @@ void wiiEntrada(App& a, Accion ac) {
     case A_ABAJO:  if (n > 0 && c.sel / WCOLS < (n - 1) / WCOLS) listaMover(a, WCOLS); break;
     case A_L:      moverCategoria(a, -1); break;
     case A_R:      moverCategoria(a, 1); break;
-    case A_ATRAS:  c.sel = 0; break;
     default:       accionComun(a, ac); break;
     }
 }

@@ -22,7 +22,7 @@ static std::vector<Fila> filas(const App& a) {
         f.push_back({F_ANIMADO, I_RAYO, TR("Fondo animado"), estado::aj.animado ? TR("Sí") : TR("No"), -1, true, ""});
     }
     f.push_back({F_INICIO, I_RELOJ, TR("Al encender, abrir"), estado::aj.inicioRecientes ? TR("Recientes") : TR("Biblioteca"), -1, true,
-                 TR("Biblioteca: todos los juegos. Recientes: lo último que abriste")});
+                 TR("Biblioteca: ports, apps y consolas. Recientes: los últimos ports y apps")});
     {
         static const char* kNiv[] = {"No", "Bajo", "Medio"};
         int s = estado::aj.sonido;
@@ -182,6 +182,7 @@ static void dibControles(App& a) {
         {"Y", TR("Opciones del juego")},
         {"START", TR("Ajustes")},
         {"L1|R1", TR(kTemas[a.tema].lr)},
+        {"SELECT", TR("Buscar un juego por su nombre")},
         {"SELECT+X", TR("Cambiar de interfaz: mantén SELECT y pulsa X")},
     };
     const Control sistema[] = {
@@ -192,7 +193,7 @@ static void dibControles(App& a) {
     };
     Color fondo = p.pista;
     Color tecla = p.oscuro ? conAlfa(p.texto, .92f) : p.texto;
-    float y = 92;
+    float y = 88;
     auto fila = [&](const Control& c, bool destacada) {
         float x = 34;
         std::string t = c.teclas;
@@ -207,7 +208,7 @@ static void dibControles(App& a) {
             ini = fin + 1;
         }
         texto(c.hace, 236, y - altoTexto(15) / 2.f, 15, destacada ? p.texto : conAlfa(p.texto, .88f), IZQ, 380, destacada);
-        y += 27;
+        y += 25;
     };
     for (auto& c : menu) fila(c, std::string(c.teclas) == "SELECT+X");
     y += 6;
@@ -428,7 +429,8 @@ static void menuEntrada(App& a, Accion ac) {
         int id = a.menu[a.menuSel].id;
         a.capa = CAPA_NO;
         Entrada* e = a.actual();
-        if (id == M_FAVORITO) alternarFavorito(a);
+        if (id == M_BUSCAR) buscaAbrir(a);
+        else if (id == M_FAVORITO) alternarFavorito(a);
         else if (id == M_ARRANQUE && e) {
             bool estaba = estado::leerArranque() == e->clave();
             estado::ponerArranque(estaba ? nullptr : e);
@@ -468,6 +470,7 @@ void capaDibujar(App& a) {
     else if (a.capa == CAPA_IDIOMA) dibIdioma(a);
     else if (a.capa == CAPA_MENU) dibMenu(a);
     else if (a.capa == CAPA_CONTROLES) dibControles(a);
+    else if (a.capa == CAPA_BUSCAR) buscaDibujar(a);
 
     if (!a.abriendo.empty()) {
         rect(0, 0, ANCHO, ALTO, rgb(0x000000, .62f));
@@ -488,11 +491,13 @@ void capaEntrada(App& a, Accion ac) {
     else if (a.capa == CAPA_SELECTOR) selectorEntrada(a, ac);
     else if (a.capa == CAPA_IDIOMA) idiomaEntrada(a, ac);
     else if (a.capa == CAPA_MENU) menuEntrada(a, ac);
+    else if (a.capa == CAPA_BUSCAR) buscaEntrada(a, ac);
     else if (a.capa == CAPA_CONTROLES) { if (ac == A_ATRAS || ac == A_OK || ac == A_AJUSTES) a.capa = CAPA_AJUSTES; }
 }
 
 void capaCatalogoNuevo(App& a) {
     entSistema = cat::buscar("System\tSystem Settings");
+    if (a.capa == CAPA_BUSCAR) buscaRepasar(a);
     if (a.capa == CAPA_MENU) a.capa = CAPA_NO;      // el menu apuntaba a una entrada del catalogo anterior
 }
 

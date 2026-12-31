@@ -70,8 +70,12 @@ void psDibujar(App& a, bool vp) {
     int n = (int)c.ents.size();
     const Color B = rgb(0xFFFFFF);
 
+    const std::vector<int>& V = nivel(a);
+    int pos = posNivel(a);
+    bool dentro = dentroConsola(a);
     if (!vp) {
-        a.animando |= acercar(a.psCat, (float)a.cat, a.dt, 13);
+        a.animando |= acercar(a.nivelT, 1, a.dt, 9);
+        a.animando |= acercar(a.psCat, (float)pos, a.dt, 13);
         a.animando |= acercar(a.psSel, (float)c.sel, a.dt, 17);
         a.animando |= acercar(a.psLista, 1, a.dt, 8);
         // Fondo con la caratula del juego elegido: sale la anterior, y entra la nueva tras una pausa.
@@ -87,29 +91,39 @@ void psDibujar(App& a, bool vp) {
             if (f) a.animando |= acercar(a.fondoAlfa, 1, a.dt, 4);
         }
     }
-    float pc = vp ? (float)a.cat : a.psCat, ps = vp ? (float)c.sel : a.psSel, la = vp ? 1.f : a.psLista;
+    float pc = vp ? (float)pos : a.psCat, ps = vp ? (float)c.sel : a.psSel, la = vp ? 1.f : a.psLista, nt = vp ? 1.f : a.nivelT;
     psFondo(a, !vp);
 
     // Cabecera: categoria, posicion, reloj y bateria.
-    float xn = 24 + texto(c.nombre, 24, 11, 17, conAlfa(B, .95f), IZQ, 320);
-    if (n > 0) texto(std::to_string(c.sel + 1) + " / " + std::to_string(n), xn + 12, 14, 13, conAlfa(B, .55f));
+    float xn = 24;
+    if (dentro) {      // dentro de una consola: de donde se viene, y la flecha
+        xn += texto(a.vieneDe == "todo" ? TR("Biblioteca") : TR("Consolas"), xn, 11, 17, conAlfa(B, .55f)) + 12;
+        icono(I_FLECHA_DER, xn, 22, 11, conAlfa(B, .55f));
+        xn += 12;
+    }
+    xn += texto(c.nombre, xn, 11, 17, conAlfa(B, .95f), IZQ, (int)(400 - xn));
+    if (n > 0) texto(posicion(c), xn + 12, 14, 13, conAlfa(B, .55f));
     dibEstado(a, 616, 22, conAlfa(B, .95f), 15);
 
     // Barra de categorias.
-    for (int i = 0; i < (int)C.size(); ++i) {
-        float x = CX + (i - pc) * PASO_CAT;
+    // Dentro de una consola la barra es la de las consolas, cada una con su dibujo.
+    for (int j = 0; j < (int)V.size(); ++j) {
+        int i = V[j];
+        float x = CX + (j - pc) * PASO_CAT + (1 - nt) * (dentro ? 46 : -46);
         if (x < -70 || x > ANCHO + 70) continue;
-        float k = 1 - std::min(1.f, std::fabs(i - pc));
-        float tam = 40 + 20 * k, alfa = .42f + .58f * k;
-        icono(C[i].icono, x, CY, tam, conAlfa(B, alfa));
+        float k = 1 - std::min(1.f, std::fabs(j - pc));
+        float tam = 40 + 20 * k, alfa = (.42f + .58f * k) * nt;
+        if (C[i].consola >= 0) {
+            float w = std::round(64 + 32 * k), h = w * .75f;
+            tam = h - 6;
+            consola(C[i].consola, C[i].color, std::round(x - w / 2), CY - h / 2, w, h, (.6f + .4f * k) * nt);
+        } else icono(C[i].icono, x, CY, tam, conAlfa(B, alfa));
         texto(C[i].corto, x, CY + tam / 2 + 4, 12, conAlfa(B, alfa * .92f), CENTRO, 98, k > .5f);
     }
 
     // Lista de la categoria.
     if (n == 0) {
-        const char* msg = a.cat == cat::RECIENTES ? TR("Lo último que abras aparecerá aquí")
-                        : a.cat == cat::FAVORITOS ? TR("Marca juegos con X para tenerlos aquí") : TR("No hay nada en esta categoría");
-        texto(msg, CX - 56, Y_SEL - 12, 18, conAlfa(B, .75f * la));
+        texto(vacioMsg(a), CX - 56, Y_SEL - 12, 18, conAlfa(B, .75f * la));
     }
     int desde = std::max(0, (int)std::floor(ps) - 3), hasta = std::min(n - 1, (int)std::ceil(ps) + 5);
     for (int i = desde; i <= hasta; ++i) {
@@ -123,7 +137,10 @@ void psDibujar(App& a, bool vp) {
         Entrada& e = cat::E[c.ents[i]];
         float w = lerp(60, 112, k), h = w * .75f, x = CX - w / 2;
         bool cargando = false;
-        dibPortada(e, x, y - h / 2, w, h, false, alfa, &cargando);
+        if (sinCaratula(e)) {      // una consola, o un juego sin imagen: el dibujo suelto, como los iconos de la barra
+            float cw = std::round(lerp(64, 128, k)), ch = cw * .75f;
+            consola(e.consola, e.color, std::round(CX - cw / 2), std::round(y - ch / 2), cw, ch, alfa, &cargando);
+        } else dibPortada(e, x, y - h / 2, w, h, false, alfa, &cargando);
         if (cargando && !vp) a.animando = true;
         float tx = CX + w / 2 + 18;
         int maxW = (int)(616 - tx);
@@ -140,11 +157,7 @@ void psDibujar(App& a, bool vp) {
     degradadoV(0, 430, ANCHO, 50, rgb(0x000000, 0), rgb(0x000000, .38f));
     Color fondo = rgb(kColores[std::clamp(estado::aj.psColor, 0, PS_COLORES - 1)].arriba);
     Color cp = conAlfa(B, .9f);
-    float x = 616;
-    x = dibPista(x, 461, "START", TR("Ajustes"), cp, fondo);
-    x = dibPista(x, 461, "Y", TR("Opciones"), cp, fondo);
-    x = dibPista(x, 461, "X", TR("Favorito"), cp, fondo);
-    dibPista(x, 461, "A", TR("Abrir"), cp, fondo);
+    pistasComunes(a, 616, 461, cp, fondo);
 }
 
 void psEntrada(App& a, Accion ac) {
@@ -162,7 +175,7 @@ void psEntrada(App& a, Accion ac) {
     case A_OK:     if (n > 0) abrir(a, c.ents[c.sel]); break;
     case A_FAV:    alternarFavorito(a); break;
     case A_OPC:    abrirOpciones(a); break;
-    case A_ATRAS:  if (n > 0) c.sel = 0; break;
+    case A_ATRAS:  if (!salirConsola(a) && n > 0) c.sel = 0; break;
     case A_AJUSTES: capaAbrir(a, CAPA_AJUSTES); break;
     default: break;
     }

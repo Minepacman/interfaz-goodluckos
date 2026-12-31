@@ -34,11 +34,17 @@ static void cabecera(App& a, const Paleta& p, const Categoria& c, bool rejilla) 
     using namespace graf;
     circulo(42, 34, 18, p.panel);
     anillo(42, 34, 18, 2, conAlfa(p.texto, .12f));
-    icono(c.icono, 42, 34, 22, p.acento);
+    if (c.consola >= 0) consola(c.consola, c.color, 26, 22, 32, 24);
+    else icono(c.icono, 42, 34, 22, p.acento);
     float x = 70 + texto(c.nombre, 70, 23, 18, p.texto, IZQ, 280);
     int n = (int)c.ents.size();
     if (n > 0)      // cuantos hay en la categoria, siempre a la vista
-        x += 10 + texto(rejilla ? std::to_string(c.sel + 1) + " / " + std::to_string(n) : std::to_string(n), x + 10, 27, 13, p.tenue);
+    {
+        bool rec = rejilla && c.sel < c.recientes;      // en los ultimos abiertos de la consola: un reloj, que cabe siempre
+        if (rec) { icono(I_RELOJ, x + 18, 34, 14, p.acento); x += 18; }
+        int de = rec ? c.recientes : n - c.recientes, va = c.sel + 1 - (rec ? 0 : c.recientes);
+        x += 10 + texto(rejilla ? std::to_string(va) + " / " + std::to_string(de) : std::to_string(de), x + 10, 27, 13, p.tenue);
+    }
     // Recordatorio de que L1 y R1 cambian de categoria.
     for (const char* b : {"L1", "R1"}) {
         x += 10;
@@ -52,11 +58,12 @@ static void cabecera(App& a, const Paleta& p, const Categoria& c, bool rejilla) 
 static void pie(const Paleta& p, const char* ok, bool volver, const std::string& titulo, bool juego = true, bool opciones = true) {
     using namespace graf;
     rect(24, 430, ANCHO - 48, 1, p.linea);
-    float x = 612;
-    if (juego && opciones) x = dibPista(x, 455, "Y", TR("Opciones"), p.texto, p.fondo);
-    if (juego) x = dibPista(x, 455, "X", TR("Favorito"), p.texto, p.fondo);
-    if (volver) x = dibPista(x, 455, "B", TR("Volver"), p.texto, p.fondo);
-    x = dibPista(x, 455, "A", ok, p.texto, p.fondo);
+    std::vector<Pista> ps{{"SELECT", TR("Buscar"), 4}};
+    if (juego && opciones) ps.push_back({"Y", TR("Opciones"), 1});
+    if (juego) ps.push_back({"X", TR("Favorito"), 3});
+    if (volver) ps.push_back({"B", TR("Volver"), 5});
+    ps.push_back({"A", ok, 6});
+    float x = dibPistas(ps, 612, 455, p.texto, p.fondo, titulo.empty() ? 76 : 300);      // el titulo necesita su sitio
     if (!titulo.empty()) texto(titulo, 28, 455 - altoTexto(16) / 2.f, 16, p.acento, IZQ, (int)(x - 28), true);
     else icono(I_MANDO, 46, 455, 30, conAlfa(p.tenue, .8f));
 }
@@ -99,7 +106,8 @@ static void rejilla(App& a, const Paleta& p) {
         rrect(630, ty + 4, 4, th - 8, 2, conAlfa(p.texto, .45f));
     }
     Entrada* e = a.actual();
-    pie(p, TR("Abrir"), true, e ? e->visible : "", true, false);   // sin la pista de Y: deja sitio al titulo
+    std::string titulo = !e ? "" : esCarpeta(e) ? e->visible + "  ·  " + e->desc : e->visible;
+    pie(p, TR("Abrir"), true, titulo, !esCarpeta(e), false);   // sin la pista de Y: deja sitio al titulo
 }
 
 void swDibujar(App& a, bool vp) {
@@ -129,7 +137,7 @@ void swDibujar(App& a, bool vp) {
             circulo(x + T / 2, Y0 + 78, 36, conAlfa(p.texto, .08f));
             icono(I_TODOS, x + T / 2, Y0 + 78, 34, p.acento);
             texto(TR("Ver todo"), x + T / 2, Y0 + 126, 16, p.texto, CENTRO);
-            texto(cuantosJuegos(n), x + T / 2, Y0 + 148, 13, p.tenue, CENTRO);
+            texto(a.cat == cat::TODO || c.id == "consolas" ? std::to_string(n) : cuantosJuegos(n), x + T / 2, Y0 + 148, 13, p.tenue, CENTRO);
         } else {
             Entrada& e = cat::E[c.ents[i]];
             bool cargando = false;
@@ -139,14 +147,15 @@ void swDibujar(App& a, bool vp) {
         }
         if (i == fila && focoFila) {
             marco(a, p, x, Y0, T, T, todos ? 6 : 2);
-            std::string titulo = todos ? rellena(TR("Todos los juegos de {}"), {c.nombre}) : cat::E[c.ents[i]].visible;
+            const Entrada* el = todos ? nullptr : &cat::E[c.ents[i]];
+            std::string titulo = !el ? (a.cat == cat::TODO ? c.nombre : c.id == "consolas" ? std::string(TR("Todas las consolas")) : rellena(TR("Todos los juegos de {}"), {c.nombre}))
+                               : esCarpeta(el) ? el->visible + "  ·  " + el->desc : el->visible;
             int w = std::min(anchoTexto(titulo, 20), ANCHO - 48);
             texto(titulo, std::clamp(x - 2, 24.f, (float)(ANCHO - 24 - w)), 70, 20, p.acento, IZQ, ANCHO - 48);
         }
     }
     if (m == 0) {
-        const char* msg = a.cat == cat::RECIENTES ? TR("Lo último que abras aparecerá aquí")
-                        : a.cat == cat::FAVORITOS ? TR("Marca juegos con X para tenerlos aquí") : TR("No hay nada en esta categoría");
+        const char* msg = vacioMsg(a);
         rborde(X0, Y0, ANCHO - 2 * X0, T, 8, 2, conAlfa(p.tenue, .35f));
         icono(c.icono, ANCHO / 2, Y0 + 70, 44, conAlfa(p.tenue, .7f));
         texto(msg, ANCHO / 2, Y0 + 108, 17, p.tenue, CENTRO);
@@ -169,7 +178,7 @@ void swDibujar(App& a, bool vp) {
         }
     }
     bool enBotones = a.swFoco == 1 && !vp;
-    pie(p, enBotones ? TR("Elegir") : TR("Abrir"), false, "", !enBotones && fila < std::min(n, FILA_MAX));
+    pie(p, enBotones ? TR("Elegir") : TR("Abrir"), dentroConsola(a) && !vp, "", !enBotones && fila < std::min(n, FILA_MAX) && !esCarpeta(a.actual()));
 }
 
 void swEntrada(App& a, Accion ac) {
@@ -190,6 +199,7 @@ void swEntrada(App& a, Accion ac) {
         case A_OPC:    abrirOpciones(a); break;
         case A_AJUSTES: capaAbrir(a, CAPA_AJUSTES); break;
         case A_ATRAS: {
+            if (salirConsola(a)) break;      // de una consola se vuelve a la lista de consolas, no a su fila
             a.swRejilla = false;
             int m = filaInicio(c);
             a.swFila = std::min(c.sel, std::max(0, m - 1));
@@ -218,7 +228,7 @@ void swEntrada(App& a, Accion ac) {
             break;
         case A_FAV:   if (!enTodos && n > 0) { sincroniza(); alternarFavorito(a); } break;
         case A_OPC:   if (!enTodos && n > 0) { sincroniza(); abrirOpciones(a); } break;
-        case A_ATRAS: a.swFila = 0; sincroniza(); break;
+        case A_ATRAS: if (!salirConsola(a)) { a.swFila = 0; sincroniza(); } break;
         case A_AJUSTES: capaAbrir(a, CAPA_AJUSTES); break;
         default: break;
         }
@@ -234,11 +244,11 @@ void swEntrada(App& a, Accion ac) {
     case A_OK:
         switch (a.swBoton) {
         case 0:      // Biblioteca: la lista completa, no la categoria en la que se estuviera
-            moverCategoria(a, cat::TODO - a.cat);
+            irCategoria(a, cat::TODO);
             a.swFoco = 0;
             abrirRejilla();
             break;
-        case 1: moverCategoria(a, cat::FAVORITOS - a.cat); a.swFoco = 0; break;
+        case 1: irCategoria(a, cat::FAVORITOS); a.swFoco = 0; break;
         case 2: capaAbrir(a, CAPA_AJUSTES); break;
         case 3: abrirEnergia(a); break;
         }

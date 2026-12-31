@@ -6,6 +6,7 @@
 #include <dirent.h>
 #include <fstream>
 #include <map>
+#include <string_view>
 #include <sys/stat.h>
 #include <unordered_map>
 #include <unordered_set>
@@ -19,6 +20,7 @@ unsigned gen = 0;                       // sube con cada catalogo nuevo: invalid
 std::vector<std::string> errores;       // lecturas que fallaron en el ultimo intento ("ruta: motivo")
 Uint64 firmaCargada = 0;
 int ultimaCargaMs = 0;
+static int total = 0;                   // juegos y apps distintos, los de consola incluidos
 
 struct Archivo {
     std::string nombre, desc, cmd, iconoDef;
@@ -126,28 +128,93 @@ static Color colorDeNombre(const std::string& s) {
     return rgb(gama[h % (sizeof gama / sizeof *gama)]);
 }
 
-struct Sistema { const char* dir; const char* corto; Uint32 color; Icono glifo; };
+// Sistemas conocidos, por el nombre de su carpeta de juegos. El orden de las consolas en el menu es el de
+// la enumeracion Consola: primero las portatiles de Nintendo, luego sus sobremesa, Sega, Sony, etc.
+struct Sistema { const char* dir; const char* corto; Uint32 color; Icono glifo; Consola consola; };
 static const Sistema kSistemas[] = {
-    {"gb", "GB", 0x6E8B3D, I_PORTATIL},      {"gbc", "GBC", 0x8A4FBF, I_PORTATIL},   {"gba", "GBA", 0x4B55C9, I_PORTATIL},
-    {"nes", "NES", 0xB5372E, I_CARTUCHO},    {"snes", "SNES", 0x6957B0, I_CARTUCHO}, {"n64", "N64", 0x2E8F5B, I_CARTUCHO},
-    {"nds", "NDS", 0x7C8799, I_PORTATIL},    {"genesis", "MD", 0x2F4C9E, I_CARTUCHO}, {"sms", "SMS", 0xB8402F, I_CARTUCHO},
-    {"gg", "GG", 0x1F78B4, I_PORTATIL},      {"segacd", "SCD", 0x3A66A8, I_DISCO},   {"dreamcast", "DC", 0xD9712B, I_DISCO},
-    {"psx", "PSX", 0x55678F, I_DISCO},       {"psp", "PSP", 0x4A5068, I_PORTATIL},   {"pcengine", "PCE", 0xCF5A22, I_CARTUCHO},
-    {"neogeo", "NEO", 0xB8941F, I_ARCADE},   {"cps1", "CPS", 0x2B62B8, I_ARCADE},    {"cps2", "CPS", 0x2B62B8, I_ARCADE},
-    {"cps3", "CPS", 0x2B62B8, I_ARCADE},     {"mame", "ARC", 0xA83C78, I_ARCADE},    {"arcade", "ARC", 0xA83C78, I_ARCADE},
-    {"dos", "DOS", 0x4D7A8C, I_MONITOR},     {"doom", "DOOM", 0x9C3A2B, I_MONITOR},
+    {"gb", "GB", 0x6E8B3D, I_PORTATIL, CON_GB},          {"gbc", "GBC", 0x8A4FBF, I_PORTATIL, CON_GBC},
+    {"gba", "GBA", 0x4B55C9, I_PORTATIL, CON_GBA},       {"nes", "NES", 0xB5372E, I_CARTUCHO, CON_NES},
+    {"snes", "SNES", 0x6957B0, I_CARTUCHO, CON_SNES},    {"n64", "N64", 0x2E8F5B, I_CARTUCHO, CON_N64},
+    {"nds", "NDS", 0x7C8799, I_PORTATIL, CON_NDS},       {"genesis", "MD", 0x2F4C9E, I_CARTUCHO, CON_MD},
+    {"sms", "SMS", 0xB8402F, I_CARTUCHO, CON_SMS},       {"gg", "GG", 0x1F78B4, I_PORTATIL, CON_GG},
+    {"segacd", "SCD", 0x3A66A8, I_DISCO, CON_SCD},       {"dreamcast", "DC", 0xD9712B, I_DISCO, CON_DC},
+    {"psx", "PSX", 0x55678F, I_DISCO, CON_PSX},          {"psp", "PSP", 0x4A5068, I_PORTATIL, CON_PSP},
+    {"pcengine", "PCE", 0xCF5A22, I_CARTUCHO, CON_PCE},  {"neogeo", "NEO", 0xB8941F, I_ARCADE, CON_NEO},
+    {"cps1", "CPS", 0x2B62B8, I_ARCADE, CON_CPS},        {"cps2", "CPS", 0x2B62B8, I_ARCADE, CON_CPS},
+    {"cps3", "CPS", 0x2B62B8, I_ARCADE, CON_CPS},        {"mame", "ARC", 0xA83C78, I_ARCADE, CON_ARC},
+    {"arcade", "ARC", 0xA83C78, I_ARCADE, CON_ARC},      {"dos", "DOS", 0x4D7A8C, I_MONITOR, CON_DOS},
+    {"doom", "DOOM", 0x9C3A2B, I_MONITOR, CON_DOOM},
+};
+// Otros nombres de carpeta y extensiones de juego que delatan el sistema cuando la carpeta se llama de otro modo.
+struct Alias { const char* nombre; const char* dir; };
+static const Alias kCarpetas[] = {
+    {"gameboy", "gb"}, {"megadrive", "genesis"}, {"md", "genesis"}, {"mastersystem", "sms"}, {"gamegear", "gg"},
+    {"megacd", "segacd"}, {"sfc", "snes"}, {"fc", "nes"}, {"famicom", "nes"}, {"dc", "dreamcast"}, {"ps1", "psx"},
+    {"psone", "psx"}, {"pce", "pcengine"}, {"tg16", "pcengine"}, {"fbneo", "arcade"}, {"fba", "arcade"},
+};
+static const Alias kExtensiones[] = {
+    {"gb", "gb"}, {"gbc", "gbc"}, {"gba", "gba"}, {"nes", "nes"}, {"fds", "nes"}, {"sfc", "snes"}, {"smc", "snes"},
+    {"n64", "n64"}, {"z64", "n64"}, {"v64", "n64"}, {"nds", "nds"}, {"md", "genesis"}, {"smd", "genesis"}, {"gen", "genesis"},
+    {"sms", "sms"}, {"gg", "gg"}, {"pce", "pcengine"}, {"pbp", "psx"}, {"cso", "psp"}, {"cdi", "dreamcast"}, {"gdi", "dreamcast"},
+    {"wad", "doom"},
 };
 
-static void sistemaDe(const Archivo& a, std::string& corto, Color& color, Icono& glifo) {
-    std::string dir = a.dirs.empty() ? std::string() : a.dirs[0];
-    while (!dir.empty() && dir.back() == '/') dir.pop_back();
-    size_t p = dir.rfind('/');
-    std::string base = minus(p == std::string::npos ? dir : dir.substr(p + 1));
-    for (const auto& s : kSistemas)
-        if (base == s.dir) { corto = s.corto; color = rgb(s.color); glifo = s.glifo; return; }
-    corto = utf8(a.nombre);              // sistema desconocido: su nombre, que se recorta al dibujar
-    color = colorDeNombre(a.nombre);
-    glifo = I_CARTUCHO;
+// nombres.tsv, opcional en cada carpeta de juegos: "nombre_sin_extension<TAB>titulo", una linea por juego.
+// Es para los que no se pueden renombrar (los .zip de arcade). Las lineas mal formadas se saltan.
+static void leerTitulos(const std::string& ruta, std::unordered_map<std::string, std::string>& out) {
+    std::ifstream in(ruta);
+    std::string l;
+    bool primera = true;
+    while (in && std::getline(in, l)) {
+        if (primera && l.compare(0, 3, "\xEF\xBB\xBF") == 0) l.erase(0, 3);
+        primera = false;
+        while (!l.empty() && (l.back() == '\r' || l.back() == ' ' || l.back() == '\t')) l.pop_back();
+        size_t t = l.find('\t');
+        if (t == std::string::npos || t == 0 || l.size() > 600) continue;
+        std::string clave = l.substr(0, t), titulo = l.substr(t + 1);
+        size_t otra = titulo.find('\t');
+        if (otra != std::string::npos) titulo.erase(otra);
+        while (!titulo.empty() && titulo[0] == ' ') titulo.erase(0, 1);
+        while (!clave.empty() && clave.back() == ' ') clave.pop_back();
+        if (clave.empty() || titulo.empty()) continue;
+        out.emplace(clave, utf8(titulo));
+    }
+}
+
+static const Sistema* sistemaDir(const std::string& dir) {
+    for (const auto& s : kSistemas) if (dir == s.dir) return &s;
+    return nullptr;
+}
+
+// De que sistema es un [ARCHIVE]: por su carpeta y, si no se reconoce, por las extensiones que admite.
+static const Sistema* sistemaDe(const Archivo& a) {
+    for (auto dir : a.dirs) {
+        while (!dir.empty() && dir.back() == '/') dir.pop_back();
+        size_t p = dir.rfind('/');
+        std::string base = minus(p == std::string::npos ? dir : dir.substr(p + 1));
+        if (const Sistema* s = sistemaDir(base)) return s;
+        for (const auto& al : kCarpetas) if (base == al.nombre) return sistemaDir(al.dir);
+    }
+    for (auto e : a.exts) {
+        if (!e.empty() && e[0] == '.') e.erase(0, 1);
+        for (const auto& al : kExtensiones) if (minus(e) == al.nombre) return sistemaDir(al.dir);
+    }
+    return nullptr;
+}
+
+// Una [ENTRY] suelta que abre un juego con un emulador ("retroarch ... /home/player/roms/psp/X/EBOOT.PBP")
+// es de esa consola aunque se declare como Games: el sistema sale de la carpeta de roms de su orden.
+static const Sistema* sistemaDeOrden(const std::string& cmd) {
+    if (cmd.find("retroarch") == std::string::npos) return nullptr;
+    size_t p = cmd.find("/roms/");
+    if (p == std::string::npos) return nullptr;
+    p += 6;
+    size_t f = cmd.find('/', p);
+    if (f == std::string::npos) return nullptr;
+    std::string dir = minus(cmd.substr(p, f - p));
+    if (const Sistema* s = sistemaDir(dir)) return s;
+    for (const auto& al : kCarpetas) if (dir == al.nombre) return sistemaDir(al.dir);
+    return nullptr;
 }
 
 // Entradas del sistema que se muestran en espanol. La orden que se ejecuta no cambia.
@@ -345,6 +412,9 @@ bool cargar(const char* motivo) {
     Categoria& cApps = categoria(apps, "apps", TR("Apps"), TR("Apps"), I_REJILLA, rgb(0x3E9A56));
     Categoria& cSis = categoria(sistema, "sistema", TR("Sistema"), TR("Sistema"), I_ENGRANAJE, rgb(0x6B7280));
     std::vector<int> terminal;
+    std::unordered_map<std::string, std::string> porSistema, consolaDe;   // carpeta del sistema / nombre del [ARCHIVE] -> categoria
+    std::vector<std::string> juntadas;
+    std::unordered_set<std::string> tituladas;
 
     auto interna = [&](const char* nombre, const char* desc, Interna que, Icono glifo) {
         Entrada e;
@@ -360,40 +430,79 @@ bool cargar(const char* motivo) {
             int ia = (int)archivos.size();
             archivos.push_back(r.a);
             Archivo& a = archivos.back();
-            std::string corto; Color color; Icono glifo;
-            sistemaDe(a, corto, color, glifo);
+            const Sistema* sist = sistemaDe(a);
             std::vector<std::string> exts;
             for (auto e : a.exts) { if (!e.empty() && e[0] == '.') e.erase(0, 1); exts.push_back(minus(e)); }
             std::vector<Entrada> nuevas;
+            std::unordered_set<std::string> conTitulo;
             for (auto& dir : a.dirs) {
                 vigilados.push_back(sis::raiz(dir));
+                vigilados.push_back(sis::raiz(dir) + "/nombres.tsv");
+                std::unordered_map<std::string, std::string> titulos;
+                leerTitulos(sis::raiz(dir) + "/nombres.tsv", titulos);
                 for (auto& f : listar(sis::raiz(dir), true)) {
                     std::string base, ext;
                     partir(f, base, ext);
                     if (!exts.empty() && std::find(exts.begin(), exts.end(), ext) == exts.end()) continue;
                     Entrada e;
-                    e.nombre = base; e.visible = nombreVisible(base); e.desc = a.desc.empty() ? utf8(a.nombre) : a.desc;
+                    auto ti = titulos.find(base);
+                    if (ti != titulos.end()) conTitulo.insert(base);
+                    e.nombre = base; e.visible = ti != titulos.end() ? ti->second : nombreVisible(base); e.desc = a.desc.empty() ? utf8(a.nombre) : a.desc;
                     e.cmd = a.cmd; e.ruta = dir + "/" + f; e.catOrig = a.nombre; e.archivo = ia;
-                    e.color = color; e.glifo = glifo; e.corto = corto;
                     nuevas.push_back(std::move(e));
                 }
             }
             if (nuevas.empty()) continue;      // las consolas sin juegos no se muestran
+            // Familia Game Boy: el modelo sale de los juegos que hay de verdad. Con alguno de Advance, la SP,
+            // que los abre todos; si no, con alguno de Color, la Color; y si solo hay de la primera, la clasica.
+            if (sist && sist->consola <= CON_GBA) {
+                int modelo = -1;
+                for (auto& e : nuevas) {
+                    std::string base, ext;
+                    partir(e.ruta, base, ext);
+                    modelo = std::max(modelo, ext == "gba" ? 2 : ext == "gbc" ? 1 : ext == "gb" ? 0 : -1);
+                }
+                if (modelo >= 0) sist = sistemaDir(modelo == 2 ? "gba" : modelo == 1 ? "gbc" : "gb");
+            }
+            // Sistema desconocido: su nombre (que se recorta al dibujar) y un color estable.
+            std::string corto = sist ? sist->corto : utf8(a.nombre);
+            Color color = sist ? rgb(sist->color) : colorDeNombre(a.nombre);
+            Icono glifo = sist ? sist->glifo : I_CARTUCHO;
+            int consola = sist ? sist->consola : CON_OTRA;
+            for (auto& e : nuevas) { e.color = color; e.glifo = glifo; e.corto = corto; e.consola = consola; }
             // Colecciones numeradas ("0007 Juego"): el numero se queda para ordenar, pero no se muestra.
             // Vale si casi todos van numerados, o si hay una tanda con ceros delante ("0007"), que no es un titulo.
             size_t numeradas = 0, conCero = 0;
-            for (auto& e : nuevas) if (trasNumero(e.visible)) { ++numeradas; if (e.visible[0] == '0') ++conCero; }
-            bool todas = nuevas.size() >= 8 && numeradas * 10 >= nuevas.size() * 6;
+            // Los que traen titulo en nombres.tsv se quedan como vienen.
+            for (auto& e : nuevas) if (!conTitulo.count(e.nombre) && trasNumero(e.visible)) { ++numeradas; if (e.visible[0] == '0') ++conCero; }
+            bool todas = nuevas.size() >= 8 && numeradas > 0 && numeradas * 10 >= (nuevas.size() - conTitulo.size()) * 6;
             if (todas || conCero >= 5)
                 for (auto& e : nuevas) {
-                    size_t p = trasNumero(e.visible);
+                    size_t p = conTitulo.count(e.nombre) ? 0 : trasNumero(e.visible);
                     if (p && (todas || (e.visible[0] == '0' && p >= 4))) e.visible.erase(0, p);
                 }
-            std::sort(nuevas.begin(), nuevas.end(), [](const Entrada& l, const Entrada& r) { return minus(l.nombre) < minus(r.nombre); });
-            Categoria& c = categoria(consolas, "c:" + a.nombre, utf8(a.nombre), corto, glifo, color);
+            // Orden: por nombre de fichero, o por titulo si la carpeta trae nombres.tsv.
+            bool porTitulo = !conTitulo.empty();
+            std::sort(nuevas.begin(), nuevas.end(), [porTitulo](const Entrada& l, const Entrada& r) {
+                if (porTitulo) { std::string a = minus(l.visible), b = minus(r.visible); if (a != b) return a < b; }
+                return minus(l.nombre) < minus(r.nombre);
+            });
+            // Dos [ARCHIVE] del mismo sistema (los discos de PlayStation y sus .pbp) son una sola consola,
+            // con el nombre del primero; cada juego conserva la orden de su propio [ARCHIVE].
+            std::string idCat = "c:" + a.nombre;
+            if (sist) {
+                auto it = porSistema.find(sist->dir);
+                if (it != porSistema.end()) idCat = it->second; else porSistema[sist->dir] = idCat;
+            }
+            consolaDe[a.nombre] = idCat;
+            Categoria& c = categoria(consolas, idCat, utf8(a.nombre), corto, glifo, color);
+            c.consola = consola;
+            size_t antes = c.ents.size();
+            if (antes) juntadas.push_back(idCat);
+            if (porTitulo) tituladas.insert(idCat);
             for (auto& e : nuevas) {
                 // Mismo juego con varias extensiones (.cue y .bin): queda una sola entrada, la mejor.
-                if (!c.ents.empty() && E[c.ents.back()].nombre == e.nombre) {
+                if (c.ents.size() > antes && E[c.ents.back()].nombre == e.nombre) {
                     if (prioridad(e.ruta) > prioridad(E[c.ents.back()].ruta)) E[c.ents.back()] = std::move(e);
                     continue;
                 }
@@ -410,7 +519,14 @@ bool cargar(const char* motivo) {
         e.glifo = I_MANDO;
         const std::string& co = e.catOrig;
         Categoria* dest;
-        if (co == "Games" || co == "Ports") { dest = &cJuegos; e.corto = co == "Ports" ? "PORT" : ""; }
+        Categoria* suConsola = nullptr;
+        if (co == "Games" || co == "Ports")
+            if (const Sistema* s = sistemaDeOrden(e.cmd)) {
+                auto it = porSistema.find(s->dir);
+                if (it != porSistema.end()) for (auto& c : consolas) if (c.id == it->second) suConsola = &c;
+            }
+        if (suConsola) dest = suConsola;
+        else if (co == "Games" || co == "Ports") { dest = &cJuegos; e.corto = co == "Ports" ? "PORT" : ""; }
         // Un juego puesto con el Instalador de apps va con los juegos, que es donde se le busca.
         else if (co == TR("Apps") && (r.declarada == "Games" || r.declarada == "Ports")) { dest = &cJuegos; e.corto = "APP"; }
         else if (co == TR("Apps") || co == "Applications" || co == "Emulators/Frontends") { dest = &cApps; e.glifo = I_REJILLA; }
@@ -421,9 +537,12 @@ bool cargar(const char* motivo) {
             if (e.nombre == "Power Off") { e.interna = INT_APAGAR; e.glifo = I_ENCENDIDO; }
         } else {
             dest = nullptr;
-            for (auto& c : consolas) if (c.nombre == co) dest = &c;
+            auto it = consolaDe.find(co);
+            if (it != consolaDe.end()) for (auto& c : consolas) if (c.id == it->second) dest = &c;
             if (!dest) dest = &categoria(otras, "o:" + co, utf8(co), utf8(co), I_REJILLA, colorDeNombre(co));
         }
+        // Lo que va dentro de una consola es de esa consola, venga de un [ARCHIVE] o de una [ENTRY].
+        if (dest->consola >= 0) { juntadas.push_back(dest->id); e.consola = dest->consola; e.glifo = dest->icono; e.corto = dest->corto; e.color = dest->color; }
         E.push_back(e);
         int idx = (int)E.size() - 1;
         if (co == "Terminal") terminal.push_back(idx); else dest->ents.push_back(idx);
@@ -436,32 +555,67 @@ bool cargar(const char* motivo) {
     porNombre(cJuegos.ents);
     porNombre(cApps.ents);
 
+    // Consolas hechas de varios [ARCHIVE]: en orden, y un fichero que admiten dos de ellos sale una vez.
+    for (auto& c : consolas) {
+        if (std::find(juntadas.begin(), juntadas.end(), c.id) == juntadas.end()) continue;
+        bool porTitulo = tituladas.count(c.id) > 0;
+        std::stable_sort(c.ents.begin(), c.ents.end(), [&E, porTitulo](int l, int r) {
+            if (porTitulo) { std::string a = minus(E[l].visible), b = minus(E[r].visible); if (a != b) return a < b; }
+            return minus(E[l].nombre) < minus(E[r].nombre);
+        });
+        std::unordered_set<std::string> vistas;
+        std::vector<int> unicas;
+        for (int i : c.ents) if (E[i].ruta.empty() || vistas.insert(E[i].ruta).second) unicas.push_back(i);
+        c.ents.swap(unicas);
+    }
+
+    // Consolas: una entrada por sistema con juegos. Abrirla lleva a la lista de ese sistema, que ya no sale
+    // suelta entre las categorias.
+    std::stable_sort(consolas.begin(), consolas.end(), [](const Categoria& l, const Categoria& r) { return l.consola < r.consola; });
+    Categoria cCon;
+    cCon.id = "consolas"; cCon.nombre = TR("Consolas"); cCon.corto = TR("Consolas"); cCon.icono = I_PORTATIL; cCon.color = rgb(0x7A4FD6);
+    for (auto& c : consolas) {
+        if (c.ents.empty()) continue;
+        Entrada e;
+        e.nombre = c.id; e.visible = c.nombre; e.desc = cuantosJuegos((int)c.ents.size()); e.catOrig = "Interfaz";
+        e.interna = INT_CONSOLA; e.destino = c.id; e.consola = c.consola; e.color = c.color; e.glifo = c.icono; e.corto = c.corto;
+        e.iconoResuelto = true;
+        E.push_back(e);
+        cCon.ents.push_back((int)E.size() - 1);
+    }
+
     Categoria rec, fav;
     rec.id = "recientes"; rec.nombre = TR("Recientes"); rec.corto = TR("Recientes"); rec.icono = I_RELOJ; rec.color = rgb(0x3B6FD9);
     fav.id = "favoritos"; fav.nombre = TR("Favoritos"); fav.corto = TR("Favoritos"); fav.icono = I_ESTRELLA; fav.color = rgb(0xC98A1B);
-    // Biblioteca: todo lo que se puede jugar o abrir, junto y por nombre. Es la lista completa; las
-    // demas categorias son partes de ella. Una ROM que sale en dos consolas (misma ruta) cuenta una vez.
+    // Biblioteca: los ports y las apps por nombre y, detras, las consolas como carpetas. Los juegos de
+    // emulador no se mezclan aqui: se ven dentro de su consola. En la cuenta total si entran; una ROM que
+    // sale en dos consolas (misma ruta) cuenta una vez.
+    int cuenta = 0;
     Categoria todo;
     todo.id = "todo"; todo.nombre = TR("Biblioteca"); todo.corto = TR("Todo"); todo.icono = I_TODOS; todo.color = rgb(0xE5484D);
     {
         std::vector<std::pair<std::string, int>> orden;
-        std::unordered_set<std::string> rutas;
-        for (auto* grupo : {&juegos, &consolas, &otras, &apps})
+        for (auto* grupo : {&juegos, &otras, &apps})
             for (auto& c : *grupo)
-                for (int i : c.ents) {
-                    if (!E[i].ruta.empty() && !rutas.insert(E[i].ruta).second) continue;
-                    orden.emplace_back(minus(E[i].visible), i);
-                }
+                for (int i : c.ents) orden.emplace_back(minus(E[i].visible), i);
+        std::unordered_set<std::string_view> rutas;
+        rutas.reserve(E.size());
+        cuenta = (int)orden.size();
+        for (auto& c : consolas)
+            for (int i : c.ents) cuenta += E[i].ruta.empty() || rutas.insert(E[i].ruta).second;
         std::stable_sort(orden.begin(), orden.end(), [](const auto& l, const auto& r) { return l.first < r.first; });
-        todo.ents.reserve(orden.size());
+        todo.ents.reserve(orden.size() + cCon.ents.size());
         for (auto& o : orden) todo.ents.push_back(o.second);
+        todo.ents.insert(todo.ents.end(), cCon.ents.begin(), cCon.ents.end());
     }
     C.push_back(rec);
     C.push_back(fav);
     C.push_back(todo);
-    for (auto* grupo : {&juegos, &consolas, &otras, &apps, &sistema})
+    for (auto* grupo : {&juegos, &consolas, &otras, &apps, &sistema}) {
+        if (grupo == &consolas && !cCon.ents.empty()) C.push_back(cCon);
         for (auto& c : *grupo)
             if (!c.ents.empty()) C.push_back(c);
+    }
 
     int ms = (int)(SDL_GetTicks() - t0);
     bool hayBueno = gen > 0;
@@ -476,6 +630,7 @@ bool cargar(const char* motivo) {
     cat::C.swap(C);
     cat::archivos.swap(archivos);
     cat::vigilados.swap(vigilados);
+    total = cuenta;
     ++gen;
     completa = errores.empty();
     ultimaCargaMs = ms;
@@ -498,18 +653,22 @@ Uint64 firma() {
     return h;
 }
 
-int totalJuegos() { return C.size() > TODO ? (int)C[TODO].ents.size() : 0; }
+int totalJuegos() { return total; }
 
 // "total=7012 juegos=29 c:Playstation=11 ... errores=0": lo que hay en cada categoria.
 std::string resumen() {
     std::string s = "total=" + std::to_string(totalJuegos());
-    for (size_t i = TODO + 1; i < C.size(); ++i) s += " " + C[i].id + "=" + std::to_string(C[i].ents.size());
+    for (size_t i = TODO + 1; i < C.size(); ++i) s += " " + C[i].id + "=" + std::to_string((int)C[i].ents.size() - C[i].recientes);
     s += " errores=" + std::to_string(errores.size());
     for (auto& e : errores) s += " [" + e + "]";
     return s;
 }
 
 
+
+bool iconoBarato(const Entrada& e) {
+    return e.iconoResuelto || e.archivo < 0 || e.archivo >= (int)archivos.size() || archivos[e.archivo].iconosListos;
+}
 
 // El icono de una ROM se busca la primera vez que hace falta, con un solo listado por carpeta.
 const std::string& iconoDe(Entrada& e) {
@@ -519,7 +678,16 @@ const std::string& iconoDe(Entrada& e) {
     Archivo& a = archivos[e.archivo];
     if (!a.iconosListos) {
         a.iconosListos = true;
-        for (auto& dir : a.iconDirs) {
+        // Ademas de las carpetas declaradas, la "icons" de cada carpeta de juegos (tambien las de la TF-2).
+        std::vector<std::string> donde = a.iconDirs;
+        for (auto d : a.dirs) {
+            while (!d.empty() && d.back() == '/') d.pop_back();
+            d += "/icons";
+            bool ya = false;
+            for (auto o : donde) { while (!o.empty() && o.back() == '/') o.pop_back(); ya |= o == d; }
+            if (!ya) donde.push_back(d);
+        }
+        for (auto& dir : donde) {
             std::string real = sis::raiz(dir);
             for (auto& f : listar(real, true)) {
                 std::string base, ext;

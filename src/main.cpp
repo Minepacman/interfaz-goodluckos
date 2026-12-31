@@ -38,24 +38,33 @@ static Accion deBoton(Uint8 b) {
 }
 
 // Combinacion para abrir el selector de interfaz: SELECT + X.
-// SELECT no hace nada por si solo en el menu, asi que mantenerlo no tiene efecto. X (favorito) actua al
-// soltarlo y solo si SELECT no intervino, de modo que da igual cual de los dos se pulse primero: la
-// combinacion nunca marca un favorito de paso. START se ignora mientras SELECT esta pulsado, porque
-// START + SELECT es de goodluckOS (cerrar el juego).
+// SELECT solo, en un toque, abre el buscador: actua al soltarlo, y unicamente si mientras tanto no se pulso
+// nada mas. X (favorito) tambien actua al soltarlo y solo si SELECT no intervino, de modo que da igual cual
+// de los dos se pulse primero: la combinacion ni marca un favorito ni abre el buscador de paso. START se
+// ignora mientras SELECT esta pulsado, porque START + SELECT es de goodluckOS (cerrar el juego).
 enum Fisico { FIS_SELECT, FIS_X, FIS_START };
-struct Combo { bool sel = false, x = false, xPendiente = false; };
+constexpr Uint32 TOQUE_MS = 500;
+struct Combo { bool sel = false, x = false, xPendiente = false, solo = false; Uint32 desde = 0; };
+
+static Uint32 relojGuion = 0;      // en las pruebas, el tiempo simulado
+static Uint32 reloj() { return relojGuion ? relojGuion : SDL_GetTicks(); }
 
 static Accion fisico(Combo& c, Fisico b, bool abajo) {
     switch (b) {
     case FIS_SELECT:
-        c.sel = abajo;
-        if (abajo && c.x && c.xPendiente) { c.xPendiente = false; return A_SELECTOR; }
+        if (!abajo) {
+            bool toque = c.sel && c.solo && reloj() - c.desde < TOQUE_MS;
+            c.sel = c.solo = false;
+            return toque ? A_BUSCAR : A_NADA;
+        }
+        c.sel = true; c.solo = !c.x; c.desde = reloj();
+        if (c.x && c.xPendiente) { c.xPendiente = false; return A_SELECTOR; }
         return A_NADA;
     case FIS_X:
         if (abajo) {
             if (c.x) return A_NADA;
             c.x = true;
-            if (c.sel) { c.xPendiente = false; return A_SELECTOR; }
+            if (c.sel) { c.xPendiente = c.solo = false; return A_SELECTOR; }
             c.xPendiente = true;
             return A_NADA;
         }
@@ -63,7 +72,8 @@ static Accion fisico(Combo& c, Fisico b, bool abajo) {
         if (c.xPendiente) { c.xPendiente = false; return A_FAV; }
         return A_NADA;
     case FIS_START:
-        return abajo && !c.sel ? A_AJUSTES : A_NADA;
+        if (abajo && c.sel) { c.solo = false; return A_NADA; }
+        return abajo ? A_AJUSTES : A_NADA;
     }
     return A_NADA;
 }
@@ -88,7 +98,7 @@ static Uint32 huella(const App& a) {
     const Categoria& c = cat::C[a.cat];
     Uint32 h = 2166136261u;
     for (int v : {a.tema, a.cat, c.sel, (int)a.capa, a.ajSel, a.selSel, a.menuSel, a.swFoco, a.swBoton, a.swFila, (int)a.swRejilla,
-                  a.foco, estado::aj.psColor, (int)estado::aj.swOscuro, estado::aj.sonido, (int)estado::favoritos.size()}) { h ^= (Uint32)v; h *= 16777619u; }
+                  a.foco, a.busSel, a.busFila, a.busCol, (int)a.busLista, (int)a.busca.size(), estado::aj.psColor, (int)estado::aj.swOscuro, estado::aj.sonido, (int)estado::favoritos.size()}) { h ^= (Uint32)v; h *= 16777619u; }
     return h;
 }
 
@@ -107,8 +117,13 @@ static void despacharMudo(App& a, Accion ac) {
     a.sucio = true;
     if (!a.abriendo.empty()) return;
     if (ac == A_SELECTOR) {      // la combinacion vale en el menu y en Ajustes; en el selector, lo cierra
-        if (a.capa == CAPA_NO || a.capa == CAPA_AJUSTES || a.capa == CAPA_CONTROLES) capaAbrir(a, CAPA_SELECTOR);
+        if (a.capa == CAPA_NO || a.capa == CAPA_AJUSTES || a.capa == CAPA_CONTROLES || a.capa == CAPA_BUSCAR) capaAbrir(a, CAPA_SELECTOR);
         else if (a.capa == CAPA_SELECTOR) capaEntrada(a, ac);
+        return;
+    }
+    if (ac == A_BUSCAR) {        // SELECT abre el buscador desde el menu y lo cierra si ya estaba abierto
+        if (a.capa == CAPA_BUSCAR) a.capa = CAPA_NO;
+        else if (a.capa == CAPA_NO || a.capa == CAPA_AJUSTES || a.capa == CAPA_CONTROLES || a.capa == CAPA_MENU) buscaAbrir(a);
         return;
     }
     if (a.capa != CAPA_NO) capaEntrada(a, ac);
@@ -120,7 +135,7 @@ static void dibujar(App& a) {
     if (a.capa == CAPA_NO) if (Entrada* e = a.actual()) if (!e->arte.empty()) graf::arte(e->arte + "/icono.png");
     SDL_SetRenderDrawColor(graf::R, 0, 0, 0, 255);
     SDL_RenderClear(graf::R);
-    if (a.capa != CAPA_AJUSTES && a.capa != CAPA_SELECTOR && a.capa != CAPA_CONTROLES) {
+    if (a.capa != CAPA_AJUSTES && a.capa != CAPA_SELECTOR && a.capa != CAPA_CONTROLES && a.capa != CAPA_BUSCAR) {
         kTemas[a.tema].dibujar(a, false);
     }
     capaDibujar(a);
@@ -140,16 +155,24 @@ static void capturar(const std::string& ruta) {
 }
 
 // Para las pruebas: lo que la interfaz ofrece en este momento, en texto.
-//   V  categoria a la vista y cuantas entradas muestra      C  cada categoria      E  cada entrada
+//   V  categoria a la vista, cuantas entradas muestra y cual esta elegida      C  cada categoria      E  cada entrada
+//   R  recientes repetidos delante de su consola      B  busqueda en curso      H  sus resultados (hasta 200)
 static void volcar(const App& a, const std::string& ruta) {
     FILE* f = fopen(ruta.c_str(), "w");
     if (!f) { fprintf(stderr, "dump: no se pudo escribir %s\n", ruta.c_str()); return; }
     const Categoria& v = cat::C[a.cat];
-    fprintf(f, "V\t%s\t%d\ttema=%d\trejilla=%d\tsel=%d\tcapa=%d\n", v.id.c_str(), (int)v.ents.size(), a.tema, a.swRejilla ? 1 : 0, v.sel, (int)a.capa);
+    fprintf(f, "V\t%s\t%d\ttema=%d\trejilla=%d\tsel=%d\tcapa=%d\t%s\n", v.id.c_str(), (int)v.ents.size(), a.tema, a.swRejilla ? 1 : 0, v.sel, (int)a.capa,
+            v.ents.empty() ? "" : cat::E[v.ents[std::clamp(v.sel, 0, (int)v.ents.size() - 1)]].nombre.c_str());
+    if (a.capa == CAPA_BUSCAR) {
+        fprintf(f, "B\t%s\t%d\tsel=%d\tlista=%d\n", a.busca.c_str(), (int)a.hallados.size(), a.busSel, (int)a.busLista);
+        for (size_t k = 0; k < a.hallados.size() && k < 200; ++k)
+            fprintf(f, "H\t%s\t%s\t%s\n", busca::sistemaDe(a.hallados[k]).c_str(), cat::E[a.hallados[k]].nombre.c_str(), cat::E[a.hallados[k]].visible.c_str());
+    }
     for (auto& c : cat::C) {
-        fprintf(f, "C\t%s\t%s\t%d\n", c.id.c_str(), c.nombre.c_str(), (int)c.ents.size());
-        for (int i : c.ents) {
-            const Entrada& e = cat::E[i];
+        fprintf(f, "C\t%s\t%s\t%d\n", c.id.c_str(), c.nombre.c_str(), (int)c.ents.size() - c.recientes);
+        for (size_t k = 0; k < c.ents.size(); ++k) {
+            const Entrada& e = cat::E[c.ents[k]];
+            if ((int)k < c.recientes) { fprintf(f, "R\t%s\t%s\t%s\n", c.id.c_str(), e.catOrig.c_str(), e.nombre.c_str()); continue; }
             fprintf(f, "E\t%s\t%s\t%s\t%s\t%d\n", c.id.c_str(), e.catOrig.c_str(), e.nombre.c_str(), cat::ordenDe(e).c_str(), (int)e.interna);
         }
     }
@@ -174,27 +197,31 @@ static bool ambiente(const App& a) {
 
 static void posicionInicial(App& a) {
     auto& C = cat::C;
-    std::string catId, clave;
-    bool rejilla = false;
+    estado::Posicion pos;
     a.cat = -1;
-    if (estado::leerPosicion(catId, clave, rejilla)) {
-        int ci = cat::buscarCategoria(catId), ei = cat::buscar(clave);
+    if (estado::leerPosicion(pos)) {
+        int ci = cat::buscarCategoria(pos.cat), ei = cat::buscar(pos.clave);
         if (ci >= 0) {
             a.cat = ci;
-            for (size_t k = 0; k < C[ci].ents.size(); ++k) if (C[ci].ents[k] == ei) C[ci].sel = (int)k;
-            a.swRejilla = rejilla && !C[ci].ents.empty();
+            // Un reciente de consola esta dos veces: se vuelve al sitio desde el que se abrio.
+            for (int k = 0; k < (int)C[ci].ents.size(); ++k)
+                if (C[ci].ents[k] == ei) { C[ci].sel = k; if (pos.recientes) break; }
+            a.swRejilla = pos.rejilla && !C[ci].ents.empty();
+            a.vieneDe = pos.vieneDe;
         }
+        if (pos.buscando) buscaPoner(a, pos.busca, pos.hallado);
     }
     if (a.cat < 0)      // recien encendida: la biblioteca completa, o los recientes si asi se eligio en Ajustes
         a.cat = estado::aj.inicioRecientes && !C[cat::RECIENTES].ents.empty() ? (int)cat::RECIENTES : (int)cat::TODO;
     Categoria& c = C[a.cat];
-    a.psCat = (float)a.cat; a.psSel = (float)c.sel;
+    a.psCat = (float)posNivel(a); a.psSel = (float)c.sel;
     a.swFila = std::min(c.sel, std::max(0, filaInicio(c) - 1));
     a.swRejObj = a.swRejScroll = -1;
 }
 
 int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--version") { puts("interfaz " INTERFAZ_VERSION); return 0; }
+    if (argc > 2 && std::string(argv[1]) == "--consolas") return consolaHoja(argv[2]) ? 0 : 1;   // hoja con los dibujos de las consolas
 
     estado::cargar();
     if (estado::aj.interfaz == "puppy" && !SDL_getenv("INTERFAZ_GUION")) return 42;   // launcher.sh abre Puppy
@@ -222,14 +249,14 @@ int main(int argc, char** argv) {
     {
         bool rej = a.swRejilla;
         temaPoner(a, std::max(0, temaDe(estado::aj.interfaz)));
-        a.swRejilla = rej && a.tema == T_SW;      // vuelve a donde estaba
+        a.swRejilla = (rej || dentroConsola(a)) && a.tema == T_SW && !cat::C[a.cat].ents.empty();      // vuelve a donde estaba
     }
     if (estado::aj.interfaz.empty()) { a.selObligado = true; capaAbrir(a, estado::aj.idioma < 0 ? CAPA_IDIOMA : CAPA_SELECTOR); }
 
     // Modo de pruebas: INTERFAZ_GUION="right,a,w300,art,shot=/tmp/x.bmp,quit"
     std::vector<std::string> guion;
     size_t paso = 0;
-    int esperaSim = 0;
+    int esperaSim = 0, pasoSim = 16;      // "paso=100": cuadros simulados mas largos, para que las pruebas tarden menos
     Uint32 esperaReal = 0;
     std::string captura;
     if (const char* g = SDL_getenv("INTERFAZ_GUION")) {
@@ -250,6 +277,7 @@ int main(int argc, char** argv) {
     // una carpeta solo tiene resolucion de 2 s). Si una lectura falla se reintenta cada vez mas espaciado.
     Uint32 proximaRevision = SDL_GetTicks() + 2000, asentarEn = 0;
     int reintentos = 0;
+    const bool ciego = a.guion && SDL_getenv("INTERFAZ_CIEGO");      // pruebas de logica: solo se pinta lo que se captura
     const bool medirFps = SDL_getenv("INTERFAZ_FPS") != nullptr;
     int cuadros = 0, cuadrosVer = 0;
     Uint32 verDesde = SDL_GetTicks();
@@ -318,7 +346,8 @@ int main(int argc, char** argv) {
             if (ac != A_NADA) {
                 ultimaEntrada = real;
                 a.repeticion = 0;
-                if (esDireccion(ac) || ac == A_L || ac == A_R) { mantenida = ac; proximaRep = real + REPITE_TRAS_MS; }
+                if (ac != A_BUSCAR && ac != A_SELECTOR) combo.solo = false;      // SELECT con otro boton no es un toque
+                if (esDireccion(ac) || ac == A_L || ac == A_R || (ac == A_ATRAS && a.capa == CAPA_BUSCAR && !a.busLista && !a.busca.empty())) { mantenida = ac; proximaRep = real + REPITE_TRAS_MS; }
                 despachar(a, ac);
             }
         }
@@ -332,13 +361,13 @@ int main(int argc, char** argv) {
         // ---- guion de pruebas ----
         bool esperaArte = false;
         if (a.guion) {
-            if (esperaSim > 0) esperaSim -= 16;
+            if (esperaSim > 0) esperaSim -= pasoSim;
             else if (paso >= guion.size()) a.salir = true;
             else {
                 const std::string& t = guion[paso];
                 static const struct { const char* n; Accion ac; } kAcc[] = {
                     {"up", A_ARRIBA}, {"down", A_ABAJO}, {"left", A_IZQ}, {"right", A_DER}, {"a", A_OK}, {"b", A_ATRAS},
-                    {"x", A_FAV}, {"y", A_OPC}, {"start", A_AJUSTES}, {"l", A_L}, {"r", A_R}, {"selector", A_SELECTOR}};
+                    {"x", A_FAV}, {"y", A_OPC}, {"start", A_AJUSTES}, {"l", A_L}, {"r", A_R}, {"selector", A_SELECTOR}, {"busca", A_BUSCAR}};
                 // Botones fisicos, para probar la combinacion por el mismo camino que el mando.
                 static const struct { const char* n; Fisico f; bool abajo; } kFis[] = {
                     {"sel+", FIS_SELECT, true}, {"sel-", FIS_SELECT, false}, {"x+", FIS_X, true}, {"x-", FIS_X, false},
@@ -350,11 +379,20 @@ int main(int argc, char** argv) {
                 else if (t.compare(0, 4, "mem=") == 0) memoria(t.c_str() + 4);
                 else if (t.compare(0, 6, "coste=") == 0) fprintf(stderr, "COSTE %s: %d ordenes de dibujo en el cuadro\n", t.c_str() + 6, a.llamadasCuadro);
                 else if (t.compare(0, 4, "rep=") == 0) a.repeticion = atoi(t.c_str() + 4);
+                else if (t.compare(0, 5, "paso=") == 0) pasoSim = std::clamp(atoi(t.c_str() + 5), 16, 250);
                 else if (t == "quit") a.salir = true;
                 else if (t == "cuelga") for (;;) SDL_Delay(1000);      // para probar el vigilante
                 else if (t.compare(0, 5, "dump=") == 0) volcar(a, t.substr(5));
                 else if (t.compare(0, 3, "sh=") == 0) { if (system(t.substr(3).c_str()) != 0) fprintf(stderr, "guion: fallo %s\n", t.c_str()); }
                 else if (t == "revisa") { revisarBiblioteca(a, "cambio", false, 1); esperaSim = 16; }
+                else if (t.compare(0, 4, "esc=") == 0) {      // teclea ese texto en el buscador, letra a letra ("_" es un espacio)
+                    for (size_t i = 4, n; i < t.size(); i += n) {
+                        n = 1; while (i + n < t.size() && ((unsigned char)t[i + n] & 0xC0) == 0x80) ++n;
+                        std::string l = t.substr(i, n);
+                        buscaTeclear(a, l == "_" ? " " : l);
+                    }
+                    esperaSim = 16;
+                }
                 else if (t.compare(0, 5, "real=") == 0) {      // deja pasar tiempo de reloj (vigilancia periodica)
                     if (esperaReal == 0) esperaReal = SDL_GetTicks() + (Uint32)atoi(t.c_str() + 5);
                     if ((Sint32)(SDL_GetTicks() - esperaReal) < 0) { consumido = false; SDL_Delay(20); } else esperaReal = 0;
@@ -388,7 +426,7 @@ int main(int argc, char** argv) {
         if ((Sint32)(real - proximaRevision) >= 0) {
             proximaRevision = real + 2000;
             // Solo con el menu a la vista: no en mitad de un menu emergente, del selector ni al abrir un juego.
-            if (a.abriendo.empty() && (a.capa == CAPA_NO || a.capa == CAPA_AJUSTES || a.capa == CAPA_CONTROLES)) {
+            if (a.abriendo.empty() && (a.capa == CAPA_NO || a.capa == CAPA_AJUSTES || a.capa == CAPA_CONTROLES || a.capa == CAPA_BUSCAR)) {
                 bool cambio = cat::firma() != cat::firmaCargada, toca = asentarEn && (Sint32)(real - asentarEn) >= 0;
                 if (cambio || toca || !cat::errores.empty()) {
                     bool ok = revisarBiblioteca(a, !cat::errores.empty() ? "reintento" : cambio ? "cambio" : "asentar", true, reintentos ? 3 : 1);
@@ -398,8 +436,8 @@ int main(int argc, char** argv) {
                 }
             }
         }
-        Uint32 reloj = a.guion ? sim : real;
-        if (!a.aviso.empty() && reloj > a.avisoHasta) { a.aviso.clear(); a.sucio = true; }
+        Uint32 hora = a.guion ? sim : real;
+        if (!a.aviso.empty() && hora > a.avisoHasta) { a.aviso.clear(); a.sucio = true; }
 
         // ---- dibujo ----
         bool amb = ambiente(a) && (a.guion || real - ultimaEntrada < AMBIENTE_MS);
@@ -411,19 +449,20 @@ int main(int argc, char** argv) {
             continue;
         }
         if (esperaArte) SDL_Delay(5);
-        if (a.guion) { sim += 16; a.dt = 1 / 60.f; }
+        if (a.guion) { sim += (Uint32)pasoSim; relojGuion = sim; a.dt = pasoSim == 16 ? 1 / 60.f : pasoSim / 1000.f; }
         else { a.dt = ultimoCuadro ? std::min((real - ultimoCuadro) / 1000.f, .05f) : 1 / 60.f; ultimoCuadro = real; }
-        graf::ahora = reloj;
+        graf::ahora = hora;
         if (amb) a.tAmbiente += a.dt;
         a.animando = false;
         a.sucio = false;
         graf::llamadas = 0;
         vigia::punto = "dibujar";
-        dibujar(a);
+        bool pinta = !ciego || !captura.empty();
+        if (pinta) dibujar(a);
         a.llamadasCuadro = graf::llamadas;
         if (!captura.empty()) { capturar(captura); captura.clear(); }
         vigia::punto = "presentar (GPU y pantalla)";
-        SDL_RenderPresent(ren);
+        if (pinta) SDL_RenderPresent(ren);
         vigia::punto = "fin de cuadro";
         graf::finCuadro();
         if (medirFps) {      // INTERFAZ_FPS=1: cuadros pintados por segundo, al registro

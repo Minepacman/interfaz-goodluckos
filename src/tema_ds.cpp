@@ -30,9 +30,10 @@ void dsDibujar(App& a, bool vp) {
     // ---- pantalla de arriba: detalles ----
     degradadoV(0, 0, ANCHO, BISAGRA, rgb(0xF8FAFC), rgb(0xDDE5EE));
     rect(0, 0, ANCHO, 32, rgb(0x2F86DC));
-    icono(c.icono, 26, 16, 20, rgb(0xFFFFFF));
+    if (c.consola >= 0) consola(c.consola, c.color, 10, 4, 32, 24);
+    else icono(c.icono, 26, 16, 20, rgb(0xFFFFFF));
     float x = 44 + texto(c.nombre, 44, 5, 17, rgb(0xFFFFFF), IZQ, 300, true);
-    if (n > 0) texto(std::to_string(c.sel + 1) + " / " + std::to_string(n), x + 12, 9, 13, rgb(0xFFFFFF, .8f));
+    if (n > 0) texto(posicion(c), x + 12, 9, 13, rgb(0xFFFFFF, .8f));
     dibEstado(a, 616, 16, rgb(0xFFFFFF), 14);
     Entrada* e = a.actual();
     if (e) {
@@ -92,12 +93,8 @@ void dsDibujar(App& a, bool vp) {
     // Pagina y recordatorio de L1 / R1.
     float px = 20;
     for (const char* b : {"L1", "R1"}) { float w = 0; dibTecla(px, 460, b, conAlfa(p.tenue, .85f), rgb(0xEEF2F6), &w); px += w + 6; }
-    texto(rellena(TR("Pág. {} / {}"), {std::to_string(pag + 1), std::to_string(paginas)}), px + 6, 460 - altoTexto(13) / 2.f, 13, p.tenue);
-    float xd = 620;
-    xd = dibPista(xd, 460, "Y", TR("Opciones"), p.texto, p.pista);
-    xd = dibPista(xd, 460, "X", TR("Favorito"), p.texto, p.pista);
-    xd = dibPista(xd, 460, "A", TR("Abrir"), p.texto, p.pista);
-    dibPista(xd, 460, "START", TR("Ajustes"), p.texto, p.pista);
+    px += 6 + texto(rellena(TR("Pág. {} / {}"), {std::to_string(pag + 1), std::to_string(paginas)}), px + 6, 460 - altoTexto(13) / 2.f, 13, p.tenue);
+    pistasComunes(a, 620, 460, p.texto, p.pista, px + 14);
 }
 
 void dsEntrada(App& a, Accion ac) {
@@ -110,7 +107,6 @@ void dsEntrada(App& a, Accion ac) {
     case A_ABAJO:  if (n > 0 && c.sel / DCOLS < (n - 1) / DCOLS) listaMover(a, DCOLS); break;
     case A_L:      moverCategoria(a, -1); break;
     case A_R:      moverCategoria(a, 1); break;
-    case A_ATRAS:  c.sel = 0; break;
     default:       accionComun(a, ac); break;
     }
 }

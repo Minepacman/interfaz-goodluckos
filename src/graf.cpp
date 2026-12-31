@@ -60,7 +60,7 @@ void degradadoV(float x, float y, float w, float h, Color arriba, Color abajo) {
 }
 
 // Distancia con signo a una caja de esquinas redondeadas centrada en el origen.
-static float sdCaja(float px, float py, float hx, float hy, float r) {
+float sdCaja(float px, float py, float hx, float hy, float r) {
     float qx = std::fabs(px) - hx + r, qy = std::fabs(py) - hy + r;
     return std::min(std::max(qx, qy), 0.f) + std::hypot(std::max(qx, 0.f), std::max(qy, 0.f)) - r;
 }
@@ -156,6 +156,8 @@ static float poli(float x, float y, const float* p, int n) {
     }
     return s * std::sqrt(d);
 }
+float sdSeg(float x, float y, float ax, float ay, float bx, float by, float r) { return seg(x, y, ax, ay, bx, by, r); }
+float sdPoli(float x, float y, const float* p, int n) { return poli(x, y, p, n); }
 static inline float uni(float a, float b) { return std::min(a, b); }
 static inline float menos(float a, float b) { return std::max(a, -b); }
 
@@ -252,6 +254,11 @@ static float sdIcono(int id, float x, float y) {
     case I_RAYO: {
         static const float p[12] = {.12f, -.9f, -.5f, .12f, -.06f, .12f, -.14f, .9f, .5f, -.14f, .06f, -.14f};
         return poli(x, y, p, 6);
+    }
+    case I_LUPA: return uni(std::fabs(cir(x, y, -.18f, -.18f, .5f)) - .1f, seg(x, y, .24f, .24f, .72f, .72f, .13f));
+    case I_BORRAR: {
+        static const float p[10] = {-.95f, 0, -.42f, -.58f, .9f, -.58f, .9f, .58f, -.42f, .58f};
+        return menos(poli(x, y, p, 5) - .04f, uni(seg(x, y, .0f, -.24f, .48f, .24f, .08f), seg(x, y, .0f, .24f, .48f, -.24f, .08f)));
     }
     }
     return cir(x, y, 0, 0, .7f);
@@ -471,6 +478,12 @@ static bool tamanoRazonable(const std::string& ruta) {
 
 // Reduce promediando areas (mas limpio que el escalado bilineal al encoger mucho).
 static SDL_Surface* decodificar(const std::string& ruta, bool* alfa) {
+    if (ruta.compare(0, 8, "consola:") == 0) {       // no es un fichero: una ilustracion hecha por codigo
+        int id = 0, lado = 64; unsigned c = 0;
+        if (sscanf(ruta.c_str(), "consola:%d:%x:%d", &id, &c, &lado) != 3) return nullptr;
+        *alfa = true;
+        return consolaPintar(id, rgb(c), lado);
+    }
     if (!tamanoRazonable(ruta)) return nullptr;
     SDL_Surface* leida = IMG_Load(ruta.c_str());
     if (!leida) return nullptr;
@@ -622,6 +635,33 @@ void dibArte(const Arte* a, float x, float y, float w, float h, bool cubrir, flo
     SDL_SetTextureColorMod(a->tex, 255, 255, 255);
     SDL_SetTextureAlphaMod(a->tex, (Uint8)std::lround(255 * std::min(alfa, 1.f)));
     ++llamadas; SDL_RenderCopyF(R, a->tex, &s, &d);
+}
+
+// Ilustracion de una consola. Hay cuatro tamanos de textura y se usa el que mejor encaja; mientras ese
+// se pinta, vale otro que ya este listo, para que no parpadee al crecer o encoger.
+void consola(int id, Color tinte, float x, float y, float w, float h, float alfa, bool* cargando) {
+    if (id < 0 || alfa <= 0) return;
+    static const int kLados[4] = {64, 96, 128, 256};
+    float cw = std::min(w, h * 4 / 3.f), ch = cw * .75f;
+    int quiere = cw <= 66 ? 0 : cw <= 98 ? 1 : cw <= 132 ? 2 : 3;
+    unsigned color = id == CON_OTRA ? (unsigned)tinte.r << 16 | (unsigned)tinte.g << 8 | tinte.b : 0;
+    auto ruta = [&](int k) { char b[48]; snprintf(b, sizeof b, "consola:%d:%06X:%d", id, color, kLados[k]); return std::string(b); };
+    const Arte* ar = arte(ruta(quiere));
+    float fund = 1;
+    if (ar) fund = std::min(1.f, (ahora - ar->listo) / 120.f);
+    else {
+        if (cargando) *cargando = true;
+        for (int k = 3; k >= 0 && !ar; --k) {
+            auto it = artes.find(ruta(k));
+            if (it != artes.end() && it->second.estado == 1) { ar = &it->second.a; it->second.uso = cuadro; }
+        }
+        if (!ar) return;
+    }
+    if (fund < 1 && cargando) *cargando = true;
+    SDL_FRect d{x + (w - cw) / 2, y + (h - ch) / 2, cw, ch};
+    SDL_SetTextureColorMod(ar->tex, 255, 255, 255);
+    SDL_SetTextureAlphaMod(ar->tex, (Uint8)std::lround(255 * std::min(alfa, 1.f) * fund));
+    ++llamadas; SDL_RenderCopyF(R, ar->tex, nullptr, &d);
 }
 
 // ---------------------------------------------------------------- vida ---

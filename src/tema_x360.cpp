@@ -40,24 +40,30 @@ void x360Dibujar(App& a, bool vp) {
     int n = (int)c.ents.size();
     Paleta p = x360Paleta(a);
     if ((int)a.an[2] != a.cat) { a.an[2] = (float)a.cat; a.an[1] = (float)c.sel; }
+    const std::vector<int>& V = nivel(a);
+    int pos = posNivel(a);
     if (!vp) {
-        a.animando |= acercar(a.an[0], (float)a.cat, a.dt, 13);
+        a.animando |= acercar(a.an[0], (float)pos, a.dt, 13);
         a.animando |= acercar(a.an[1], (float)c.sel, a.dt, 15);
     }
-    float pc = vp ? (float)a.cat : a.an[0], ps = vp ? (float)c.sel : a.an[1];
+    float pc = vp ? (float)pos : a.an[0], ps = vp ? (float)c.sel : a.an[1];
     x360Fondo(a);
 
     // Secciones: la actual en grande, la anterior y la siguiente asomando arriba y abajo.
-    for (int i = std::max(0, (int)pc - 1); i < (int)C.size() && i <= (int)pc + 2; ++i) {
-        float d = i - pc, k = 1 - std::min(1.f, std::fabs(d));
+    for (int j = std::max(0, (int)pc - 1); j < (int)V.size() && j <= (int)pc + 2; ++j) {
+        int i = V[j];
+        float d = j - pc, k = 1 - std::min(1.f, std::fabs(d));
         float y = 50 + d * 30;
         if (y < 8 || y > 100) continue;
         float tenue = std::clamp(1.25f - std::fabs(d), 0.f, 1.f) * .5f;
         if (k < .99f) texto(C[i].nombre, FX, y + 6, 16, conAlfa(p.tenue, tenue * (1 - k)), IZQ, 330);
-        if (k > .01f) texto(C[i].nombre, FX, y - 6, 30, conAlfa(p.texto, k), IZQ, 380, true);
+        // Un nombre largo ("Nintendo Entertainment System") baja de cuerpo antes que salir cortado.
+        int px = 30;
+        while (px > 20 && anchoTexto(C[i].nombre, px, true) > 440) px -= 2;
+        if (k > .01f) texto(C[i].nombre, FX, y - 6 + (30 - px) * .5f, px, conAlfa(p.texto, k), IZQ, 440, true);
     }
     rect(FX, 112, 56, 4, p.resalte);
-    if (n > 0) texto(rellena(TR("{} de {}"), {std::to_string(c.sel + 1), std::to_string(n)}), FX + 68, 106, 13, p.tenue);
+    if (n > 0) texto(posicion(c, TR("{} de {}")), FX + 68, 106, 13, p.tenue);
     dibEstado(a, 612, 30, p.texto, 15);
 
     // Tarjetas, de la mas lejana a la elegida.
@@ -97,7 +103,6 @@ void x360Entrada(App& a, Accion ac) {
     case A_ABAJO:  moverCategoria(a, 1); break;
     case A_L:      listaMover(a, -10); break;
     case A_R:      listaMover(a, 10); break;
-    case A_ATRAS:  cat::C[a.cat].sel = 0; break;
     default:       accionComun(a, ac); break;
     }
 }
