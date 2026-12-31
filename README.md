@@ -11,6 +11,7 @@ A game launcher for [goodluckOS](https://github.com/CodeZombie/goodluckOS) (GA36
 | ![PlayStation-like style](capturas/ps.png) | ![Xbox 360-like style](capturas/x360.png) |
 | ![Classic Xbox-like style](capturas/xbox.png) | ![Xbox Series-like style](capturas/series.png) |
 | ![Style picker](capturas/selector.png) | ![Language picker](capturas/idiomas.png) |
+| ![Consoles view](capturas/consolas.png) | ![Search](capturas/buscar.png) |
 | ![Settings in Japanese](capturas/ajustes-ja.png) | |
 
 ## Features
@@ -18,11 +19,14 @@ A game launcher for [goodluckOS](https://github.com/CodeZombie/goodluckOS) (GA36
 - Eight styles, switched at any time with **SELECT + X**. The last option is the original Puppy.
 - Menus in English, Spanish, Portuguese, Chinese (Simplified), Japanese and Russian. You pick one on the first start and can change it later in Settings. Game names and descriptions stay as they are on the card.
 - Shows the same games as Puppy: `.puppy` entries, ROM folders, ports, installed apps and the TF-2 card. Games are opened through `appctl`, exactly as Puppy does.
-- Favorites, recents, a single list with everything, and launch-on-boot.
+- **Consoles**: one entry per system that has games, each with its own drawing. Inside, the last games you opened come first.
+- **Search** with **SELECT**: an on-screen keyboard that looks through every port, app and ROM as you type, ignoring accents, hyphens and apostrophes.
+- Favorites, recents, a list with all ports and apps, and launch-on-boot.
 - Rereads the library by itself when files change. If the card can't be read, it keeps the last good list.
+- Never waits for the card: reading the library, saving, covers, volume and launching all run in the background, so a slow SD card shows a small spinner instead of a frozen menu.
 - Nothing is redrawn while idle.
 - Falls back to Puppy if it is missing, crashes three times in a row or doesn't draw anything within 20 seconds.
-- If the menu hangs for 12 seconds, it writes where it got stuck to `.config/interfaz/congelado.log` and closes itself, so goodluckOS opens it again.
+- If the menu hangs for 12 seconds, it writes where it got stuck to `.config/interfaz/congelado.log` and closes itself, so goodluckOS opens it again. Shorter stalls (over 0.4 seconds) are noted in `.config/interfaz/tirones.log`; please attach both files if you report one.
 - Optional artwork per game (the package includes none; see `LEEME.txt`).
 
 ## Install
@@ -48,6 +52,11 @@ Puppy still opens when the console starts. To start in Interfaz, press SELECT on
 ## Tested on
 
 One GA36-MB V1.2 (A33) with goodluckOS 0.2.1. Reports from other units are welcome.
+
+## Credits
+
+- [Maicon Alves (@alvesmaicon)](https://github.com/alvesmaicon) made the **Xbox Series style** and the **App Installer package**, and fixed how square covers with transparency are drawn.
+- [CodeZombie](https://github.com/CodeZombie) makes goodluckOS and Puppy.
 
 ## Translations
 

@@ -1,7 +1,7 @@
 #!/bin/sh
 # launcher.sh: lo que appd (appctl) arranca como lanzador de goodluckOS.
 #
-# Abre la Interfaz (estilos PlayStation y Switch). Si algo falla, abre Puppy, el lanzador
+# Abre la Interfaz. Si algo falla, abre Puppy, el lanzador
 # original, para que la consola nunca se quede sin menu:
 #   - falta el programa, o se eligio "Puppy (original)" en el selector;
 #   - existe el fichero usar_puppy.txt en la raiz de HOME (se puede crear desde un PC);

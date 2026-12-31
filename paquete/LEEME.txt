@@ -57,7 +57,7 @@ Lo que se copia:
   .local/share/applications/interfaz.puppy   entrada "Interfaz" en Puppy
 
 La Interfaz guarda sus datos en .config/interfaz/ (ajustes, recientes,
-favoritos y biblioteca.log). Borrar esa carpeta la deja como recien instalada.
+favoritos y registros). Borrar esa carpeta la deja como recien instalada.
 
 
 BOTONES
@@ -148,7 +148,8 @@ BIBLIOTECA
 La lista se lee de la tarjeta al arrancar y cada vez que se vuelve de un
 juego. Con el menu abierto se vuelve a leer sola si cambia algo en las
 carpetas (por ejemplo al copiar juegos por USB o al poner la tarjeta TF-2),
-al cambiar de interfaz, y a mano en Ajustes > Actualizar biblioteca.
+y a mano en Ajustes > Actualizar biblioteca. Se lee en segundo plano: el menu
+sigue respondiendo y junto al reloj gira una senal mientras dura.
 
 Si la tarjeta no se puede leer, se conserva la ultima lista buena, aparece un
 aviso y un signo "!" junto al reloj, y se reintenta sola. Los favoritos y
@@ -157,6 +158,10 @@ recientes de un juego borrado dejan de verse, y vuelven si el juego regresa.
 En .config/interfaz/biblioteca.log queda apuntado cuantos juegos se
 encontraron en cada categoria cada vez que la cuenta cambia (ultimas 40
 lineas). Sirve para revisar despues por que faltaba algo.
+
+Si el menu se para mas de 0.4 segundos, queda apuntado donde en
+.config/interfaz/tirones.log; si se cuelga 12 segundos, en congelado.log, y se
+reabre solo. Si te pasa, esos dos ficheros ayudan a arreglarlo.
 
 
 VOLVER A PUPPY
@@ -199,3 +204,5 @@ NOTAS
 - El reloj solo aparece si la consola tiene la hora puesta.
 - Usa las bibliotecas y la fuente del propio goodluckOS (SDL2, SDL2_image,
   SDL2_ttf, Inter); el paquete no incluye fuentes ni imagenes de terceros.
+- El estilo Xbox Series y la instalacion como app son de Maicon Alves
+  (github.com/alvesmaicon).
