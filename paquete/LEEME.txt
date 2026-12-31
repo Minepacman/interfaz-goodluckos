@@ -27,8 +27,18 @@ dibujo de su consola: A entra en ella y muestra sus juegos; B vuelve.
 No toca el sistema: todo vive en la particion HOME.
 
 
-INSTALAR
---------
+INSTALAR COMO APP (desde la consola)
+------------------------------------
+1. Copia el zip que termina en "-app", sin extraerlo, a la carpeta "apps" de HOME.
+2. En la consola, abre App Installer e instala la Interfaz.
+3. Abrela en la fila Apps de Puppy. Al cerrar un juego se vuelve a ella, y con
+   START + SELECT en el menu se vuelve a Puppy.
+Al encender sale Puppy. Para que salga la Interfaz, pulsa SELECT sobre ella en
+Puppy (arranque automatico). Al desinstalarla, Puppy queda como estaba.
+
+
+INSTALAR EN LUGAR DE PUPPY
+--------------------------
 1. Apaga la consola y pon su tarjeta (ranura TF1) en un ordenador.
 2. Copia a la raiz de la particion HOME el contenido de esta carpeta,
    incluida la carpeta oculta ".local". Si pregunta, combina carpetas y
@@ -104,7 +114,7 @@ dibujo del ultimo cuadro, para comprobar la fluidez en la consola.
 
 La interfaz solo se cambia de tres maneras: en Ajustes > Interfaz, con
 SELECT + X desde el menu, o la primera vez que arranca. START + SELECT sigue
-siendo de goodluckOS.
+siendo de goodluckOS (instalada como app, ademas vuelve del menu a Puppy).
 
 
 BUSCAR

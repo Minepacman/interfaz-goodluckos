@@ -26,6 +26,18 @@ A game launcher for [goodluckOS](https://github.com/CodeZombie/goodluckOS) (GA36
 
 ## Install
 
+There are two ways: as an app, opened from Puppy, or in place of Puppy.
+
+### As an app (goodluckOS 0.2.1 or later)
+
+1. Download the `-app` zip from [Releases](../../releases/latest) and copy it, still zipped, into the `apps` folder of HOME.
+2. Open **App Installer** on the console and install it.
+3. Open **Interfaz** in the Apps row. Games come back to it, and **START + SELECT** in its menu goes back to Puppy.
+
+Puppy still opens when the console starts. To start in Interfaz, press SELECT on it in Puppy (autolaunch). Uninstalling it from App Installer leaves Puppy as it was.
+
+### In place of Puppy
+
 1. Turn the console off and put its card (TF-1) in a computer.
 2. Download the zip from [Releases](../../releases/latest) and extract it into the root of the HOME partition, including the hidden `.local` folder. The only existing file it replaces is `.local/launcher.sh`, and a copy of the original comes along as `.local/launcher.puppy.sh`.
 3. Put the card back and turn the console on. Pick a language and a style.
@@ -45,7 +57,7 @@ All the text is in one table, [src/idiomas.cpp](src/idiomas.cpp), one column per
 ```sh
 podman build -t interfaz-build contenedor     # or docker
 podman run --rm -v "$PWD":/w -w /w interfaz-build make
-./empaqueta.sh                                 # leaves the files for HOME in paquete/
+./empaqueta.sh                                 # leaves the files for HOME in paquete/ and the app in build/app/
 ```
 
 It is C++17 with SDL2, SDL2_image and SDL2_ttf, and uses the libraries and fonts that goodluckOS already ships.

@@ -1,0 +1,9 @@
+# Lo que leen el App Installer de goodluckOS y Puppy. empaqueta.sh pone la version.
+[ENTRY]
+CATEGORY=Apps
+NAME=Interfaz
+DESCRIPTION=Game launcher with several styles
+COMMAND=sh activar.sh
+ICON=icon.png
+VERSION=@VERSION@
+INTERFAZ_OCULTAR=1
