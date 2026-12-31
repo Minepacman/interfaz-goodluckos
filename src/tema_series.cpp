@@ -135,7 +135,6 @@ void seriesEntrada(App& a, Accion ac) {
         case A_DER:    listaMover(a, paso); break;
         case A_ARRIBA: a.foco = Z_ACCESOS; break;
         case A_ABAJO:  a.foco = Z_CATEGORIAS; break;
-        case A_ATRAS:  cat::C[a.cat].sel = 0; break;
         default:       accionComun(a, ac); break;
         }
         return;

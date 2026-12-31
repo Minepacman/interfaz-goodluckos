@@ -11,7 +11,7 @@
 
 constexpr int ANCHO = 640;
 constexpr int ALTO  = 480;
-#define INTERFAZ_VERSION "1.7"
+#define INTERFAZ_VERSION "1.8"
 
 // ---------------------------------------------------------------- color ---
 struct Color { Uint8 r = 255, g = 255, b = 255, a = 255; };
